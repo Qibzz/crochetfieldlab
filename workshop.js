@@ -373,7 +373,7 @@ function updateStatus(ok, msg, hands, pts, now) {
     holdDone = true;
     if (LEVELS[player.level].coach) {
       $('coachButton').disabled = false;
-      $('coachHint').textContent = 'Mantap! Panggil coach untuk cek lalu tekan COACH OK.';
+      $('coachHint').textContent = 'Mantap! Panggil helper untuk cek, lalu helper tekan COACH OK dan isi sandinya.';
     } else levelUp();
   }
 }
@@ -383,6 +383,43 @@ function setHold(progress) {
   [...$('holdBar').children].forEach((c, i) => c.classList.toggle('on', i < filled));
   $('holdBar').setAttribute('aria-valuenow', String(filled));
 }
+
+// ---------- helper PIN for COACH OK ----------
+// SHA-256 of 'crochetpy:' + PIN, so the PINs are not readable in the page source.
+const HELPER_PINS = {
+  '2b58b3f4cfd9d267d28bd340e07441bc3f0ae95ef6568832d7c807009871599d': 'KAYLA',
+  '4980bb44b30148e3b9c57f7d955d565652f3449f66a4ca6bcfc5506266900879': 'SYIFA',
+  'ce64a609b1d0fdce467ed390202ce7646220d88ce67eaedc6d688abbb0b3d430': 'ALFI',
+  'ca261900f36bf60d784ad8e956e0f5b8de160591506e694af629b78e388bf09f': 'YESA',
+  '25e46ca08044f624037b73fa605d2d7a2d8f48d5deb297b390a98e1bba16d035': 'MAI',
+  '37235723c42afd9fa4a91833442a2cb8f474d0102ab8329d72464e46920ac507': 'FIFAH',
+};
+
+async function pinHelper(pin) {
+  const data = new TextEncoder().encode('crochetpy:' + pin.trim().toLowerCase());
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return HELPER_PINS[hex] || null;
+}
+
+function openCoachModal() {
+  if (!holdDone) return;
+  $('coachPin').value = ''; $('coachError').textContent = '';
+  $('coachModal').hidden = false;
+  $('coachPin').focus();
+}
+
+async function submitCoachPin(e) {
+  e.preventDefault();
+  let helper = null;
+  try { helper = await pinHelper($('coachPin').value); } catch { helper = null; }
+  if (!helper) { $('coachError').textContent = 'Sandi salah. Minta helper yang memasukkan ya!'; $('coachPin').select(); return; }
+  $('coachModal').hidden = true;
+  lastHelper = helper;
+  levelUp();
+}
+
+let lastHelper = '';
 
 // ---------- levels ----------
 function renderCalibLevels() {
@@ -444,7 +481,8 @@ function renderChains() {
 function levelUp() {
   window.CourseVideo.pause();
   const cleared = LEVELS[player.level];
-  journal('Workshop: level CLEAR', `${player.name || 'Player'} · ${cleared.name}`);
+  journal('Workshop: level CLEAR', `${player.name || 'Player'} · ${cleared.name}${lastHelper ? ' · dicek ' + lastHelper : ''}`);
+  lastHelper = '';
   player.level += 1; savePlayer();
   $('levelUpCleared').textContent = `${cleared.name} CLEAR`;
   $('levelUpNext').textContent = player.level < LEVELS.length ? LEVELS[player.level].name : 'LAYAR SPESIAL!';
@@ -500,12 +538,12 @@ function calibShoot() {
     const yarn = calibBuffer.filter((s) => s.jepit != null);
     const avgY = (k) => yarn.reduce((s, x) => s + x[k], 0) / yarn.length;
     calibSamples.push({
-      id: Date.now(), level: calibLevel, substep: currentSubstep(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null,
-      jepit: yarn.length ? +avgY('jepit').toFixed(3) : null, tekukB: yarn.length ? +avgY('tekukB').toFixed(1) : null, label2: null,
+      id: Date.now(), level: calibLevel, substep: currentSubstep(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: 'good',
+      jepit: yarn.length ? +avgY('jepit').toFixed(3) : null, tekukB: yarn.length ? +avgY('tekukB').toFixed(1) : null, label2: yarn.length ? 'good' : null,
       img: snapshotThumb(),
     });
     saveCalib(); renderCalib(); renderCalibLevels();
-    $('calibStatus').textContent = 'Tersimpan! Beri label BENAR/SALAH di foto paling baru (bawah kamera).';
+    $('calibStatus').textContent = 'Tersimpan sebagai contoh BENAR! Kalau fotonya kurang pas, tekan HAPUS.';
   }, 1000);
 }
 
@@ -536,38 +574,26 @@ function searchThresholds(good, bad, rKey, tKey, rMax = 0.9) {
   return { ...best, good: good.length, bad: bad.length };
 }
 
-function recommend() {
-  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel);
-  return searchThresholds(mine.filter((s) => s.label === 'good'), mine.filter((s) => s.label === 'bad'), 'rasio', 'tekuk');
+// Correct-only calibration: every snapshot is a correct example. The limit sits a
+// margin above the loosest correct pose, so anything clearly looser counts as wrong.
+const CALIB_MARGIN = 1.3;
+function correctOnly(key, cond) {
+  const vals = calibSamples.filter((s) => (s.level ?? 1) === calibLevel && s.label !== 'bad' && cond(s)).map((s) => s[key]);
+  if (!vals.length) return null;
+  return { n: vals.length, min: Math.min(...vals), max: Math.max(...vals), J: Math.round(Math.max(...vals) * CALIB_MARGIN * 100) / 100, s: 0 };
 }
-
-function recommendYarn() {
-  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel && s.jepit != null);
-  return searchThresholds(mine.filter((s) => s.label2 === 'good'), mine.filter((s) => s.label2 === 'bad'), 'jepit', 'tekukB', 2);
-}
+const recommend = () => correctOnly('rasio', () => true);
+const recommendYarn = () => correctOnly('jepit', (s) => s.jepit != null);
 
 function renderCalib() {
   const list = $('calibList'); list.replaceChildren();
   // Newest first, so the latest snapshot sits right under the camera.
   calibSamples.map((s, i) => [s, i]).filter(([s]) => (s.level ?? 1) === calibLevel).reverse().forEach(([s, i]) => {
-    const li = el('li', 'calib-item' + (s.label === 'bad' || s.label2 === 'bad' ? ' bad' : s.label === 'good' ? ' good' : ''));
+    const li = el('li', 'calib-item good');
     if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
     li.append(el('span', null, `#${i + 1} · ${s.substep || LEVELS[s.level ?? 1].name}`));
-    const row = (title, key, value) => {
-      li.append(el('span', null, `${title}: ${value}`));
-      const labels = el('div', 'labels');
-      for (const [val, text] of [['good', '✓ BENAR'], ['bad', '✗ SALAH']]) {
-        const b = el('button', 'btn btn-light ' + val, text); b.type = 'button';
-        b.setAttribute('aria-pressed', String(s[key] === val));
-        b.setAttribute('aria-label', `${title} ${text}`);
-        b.addEventListener('click', () => { s[key] = s[key] === val ? null : val; saveCalib(); renderCalib(); renderCalibLevels(); });
-        labels.append(b);
-      }
-      li.append(labels);
-    };
-    row('HAKPEN', 'label', `R ${s.rasio.toFixed(2)} · T ${Math.round(s.tekuk)}°`);
-    if (s.jepit != null) row('BENANG', 'label2', `J ${s.jepit.toFixed(2)} · T ${Math.round(s.tekukB)}°`);
-    else li.append(el('span', null, 'BENANG: tidak terlihat'));
+    li.append(el('span', null, `HAKPEN: R ${s.rasio.toFixed(2)} · T ${Math.round(s.tekuk)}°`));
+    li.append(el('span', null, s.jepit != null ? `BENANG: J ${s.jepit.toFixed(2)} · T ${Math.round(s.tekukB)}°` : 'BENANG: tidak terlihat'));
     const del = el('button', 'btn btn-light del', 'HAPUS'); del.type = 'button';
     del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); renderCalibLevels(); });
     li.append(del);
@@ -577,12 +603,8 @@ function renderCalib() {
   $('calibApply').disabled = !r && !y;
   const name = LEVELS[calibLevel].name;
   const lines = [];
-  lines.push(r
-    ? `HAKPEN: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s} (${r.goodOk}/${r.good} benar lolos, ${r.badOk}/${r.bad} salah ditolak)`
-    : 'HAKPEN: butuh minimal 1 BENAR dan 1 SALAH.');
-  lines.push(y
-    ? `BENANG: JEPIT_BENANG_MAKS = ${y.J.toFixed(2)}, SUDUT_BENANG_MIN = ${y.s} (${y.goodOk}/${y.good} benar lolos, ${y.badOk}/${y.bad} salah ditolak)`
-    : 'BENANG: butuh minimal 1 BENAR dan 1 SALAH (tangan benang harus kelihatan).');
+  lines.push(r ? `HAKPEN: ${r.n} contoh benar (rasio ${r.min.toFixed(2)}-${r.max.toFixed(2)}), saran JARAK_MAKS = ${r.J.toFixed(2)}` : 'HAKPEN: belum ada contoh. Tekan JEPRET saat posisi benar.');
+  if (y) lines.push(`BENANG: ${y.n} contoh (jepit ${y.min.toFixed(2)}-${y.max.toFixed(2)}), saran JEPIT_BENANG_MAKS = ${y.J.toFixed(2)}`);
   $('calibAdvice').textContent = `${name} · ` + lines.join(' · ');
 }
 
@@ -1031,7 +1053,9 @@ function initRest() {
   $('rulesEditor').addEventListener('keydown', (e) => {
     if (e.key === 'Tab') { e.preventDefault(); const t = e.target; const s = t.selectionStart; t.setRangeText('    ', s, t.selectionEnd, 'end'); }
   });
-  $('coachButton').addEventListener('click', () => { if (holdDone) levelUp(); });
+  $('coachButton').addEventListener('click', openCoachModal);
+  $('coachForm').addEventListener('submit', submitCoachPin);
+  $('coachCancel').addEventListener('click', () => { $('coachModal').hidden = true; });
   $('chainPlus').addEventListener('click', () => { setChains(getChains() + 1); renderChains(); });
   $('chainMinus').addEventListener('click', () => { setChains(getChains() - 1); renderChains(); });
   $('levelUpButton').addEventListener('click', () => {

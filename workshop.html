@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="workshop.css?v=21" />
+  <link rel="stylesheet" href="workshop.css?v=22" />
 </head>
 <body>
   <!-- WELCOME -->
@@ -83,7 +83,7 @@
             <select id="substepSelect" class="substep-select"></select>
             <input id="substepCustom" class="substep-input" type="text" maxlength="40" placeholder="atau tulis sendiri, mis. 3a kait benang" />
           </div>
-          <p id="calibStatus" class="hint dark" aria-live="polite">Pose tangan, tekan JEPRET (hitungan 2 detik), lalu beri label BENAR/SALAH di foto bawah kamera.</p>
+          <p id="calibStatus" class="hint dark" aria-live="polite">Lakukan pose yang BENAR, tekan JEPRET (hitungan 2 detik). Semua foto dianggap contoh benar.</p>
           <p id="calibAdvice" class="calib-advice">Butuh minimal 1 foto BENAR dan 1 foto SALAH.</p>
         </div>
         <div id="cameraBox" class="camera-box">
@@ -257,6 +257,21 @@
   </section>
 
   <!-- LEVEL UP -->
+  <!-- HELPER PIN -->
+  <div id="coachModal" class="levelup coach-modal" hidden role="dialog" aria-modal="true" aria-labelledby="coachModalTitle">
+    <form id="coachForm" class="card coach-card">
+      <h2 id="coachModalTitle">KHUSUS HELPER</h2>
+      <p class="hint dark">Panggil helper untuk mengecek hasil rajutanmu, lalu helper memasukkan sandinya.</p>
+      <label for="coachPin" class="hint dark">SANDI HELPER</label>
+      <input id="coachPin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="pin-input" />
+      <p id="coachError" class="hint bad-text" aria-live="polite"></p>
+      <div class="row">
+        <button type="submit" class="btn btn-accent">OK ✓</button>
+        <button id="coachCancel" type="button" class="btn btn-light">BATAL</button>
+      </div>
+    </form>
+  </div>
+
   <div id="levelUp" class="levelup" hidden role="dialog" aria-modal="true" aria-labelledby="levelUpTitle">
     <div class="levelup-inner">
       <h2 id="levelUpTitle" class="pop">LEVEL UP!</h2>
@@ -267,6 +282,6 @@
   </div>
 
   <script src="course-video.js"></script>
-  <script src="workshop.js?v=21" type="module"></script>
+  <script src="workshop.js?v=22" type="module"></script>
 </body>
 </html>
