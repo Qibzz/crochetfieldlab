@@ -286,6 +286,7 @@ function loop() {
   const hands = orderHands(result);
   // Calibration mode always checks the PEGANG HAKPEN rule and never changes levels.
   const [ok, msg, pts] = checkPose(CALIBRATE ? calibLevel : player.level, hands.map((h) => h.pts));
+  if (recording) recording.frames.push({ t: Math.round(now - recording.start), hands: hands.map((h) => ({ side: h.side, pts: h.pts.map((p) => p.map((v) => +v.toFixed(4))) })) });
   draw(hands, pts, ok);
   updateStatus(ok, msg, hands, pts, now);
 }
@@ -598,6 +599,52 @@ async function copyCalib() {
   ].join('\n');
   try { await navigator.clipboard.writeText(text); $('calibStatus').textContent = 'Data tersalin! Tempel ke chat Claude.'; }
   catch { $('calibStatus').textContent = text; }
+}
+
+// ---------- motion recording (calibration) ----------
+// Records the camera as video AND every frame's hand landmarks as JSON, then downloads both.
+const REC_MS = 15000;
+let recording = null;
+
+function saveFile(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function startRecording() {
+  if (recording) { stopRecording(); return; }
+  if (!stream) { $('calibStatus').textContent = 'Nyalakan kamera dulu.'; return; }
+  const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) => globalThis.MediaRecorder?.isTypeSupported?.(t)) || '';
+  let recorder = null; const chunks = [];
+  try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { recorder = null; }
+  recording = { start: performance.now(), frames: [], phase: LEVELS[calibLevel].name, recorder, chunks, type };
+  if (recorder) { recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data); recorder.start(500); }
+  $('recButton').textContent = '■ STOP';
+  let left = REC_MS / 1000;
+  $('calibStatus').textContent = `Merekam ${recording.phase}… ${left} dtk (tekan STOP kalau sudah)`;
+  recording.timer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) stopRecording(); else $('calibStatus').textContent = `Merekam ${recording.phase}… ${left} dtk`;
+  }, 1000);
+}
+
+function stopRecording() {
+  const r = recording; if (!r) return;
+  recording = null; clearInterval(r.timer);
+  $('recButton').textContent = '● REKAM 15 DTK';
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const base = `crochetpy-${r.phase.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${stamp}`;
+  const meta = { phase: r.phase, level: LEVELS.findIndex((l) => l.name === r.phase), mirror: Boolean(player.mirror), hand: player.hand,
+    note: 'pts = 21 MediaPipe landmarks [x, y, z], x/y 0..1 of the raw (unmirrored) camera frame; hands[0] = dominant hand',
+    frames: r.frames };
+  saveFile(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `${base}.json`);
+  const finish = () => {
+    if (r.chunks.length) saveFile(new Blob(r.chunks, { type: r.type || 'video/webm' }), `${base}.${(r.type || '').includes('mp4') ? 'mp4' : 'webm'}`);
+    $('calibStatus').textContent = `Selesai! ${r.frames.length} frame tersimpan. Kirim file .json (dan videonya kalau bisa) ke Claude.`;
+  };
+  if (r.recorder && r.recorder.state !== 'inactive') { r.recorder.onstop = finish; r.recorder.stop(); } else finish();
 }
 
 // ---------- finish + photo booth ----------
@@ -941,6 +988,7 @@ function initRest() {
     $('calibShoot').addEventListener('click', calibShoot);
     $('calibApply').addEventListener('click', applyCalib);
     $('calibCopy').addEventListener('click', copyCalib);
+    $('recButton').addEventListener('click', startRecording);
     $('calibClear').addEventListener('click', () => { if (!confirm('Hapus semua foto kalibrasi?')) return; calibSamples = []; saveCalib(); renderCalib(); });
     renderCalib();
   }
