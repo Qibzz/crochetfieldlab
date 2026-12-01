@@ -10,9 +10,7 @@
 import math
 
 # === PARAMETER ===
-# Seberapa longgar penilaian posisi tangan.
 # 1.0 = sesuai contoh coach. Lebih besar = lebih longgar, lebih kecil = lebih ketat.
-# Coba 1.5 atau 0.7, tekan RUN, lalu rasakan bedanya!
 TOLERANSI = 1.0
 # === END PARAMETER ===
 
