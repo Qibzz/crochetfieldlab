@@ -890,7 +890,35 @@ function showGame() {
   renderLevels();
 }
 
+// Mirror toggle: OFF = the raw camera (like a photo), ON = like a mirror. Remembered per browser.
+// Bound first and via delegation so a failure elsewhere in init can never disable it.
+function setMirror(on) {
+  const box = $('cameraBox'), btn = $('flipButton');
+  if (!box || !btn) return;
+  box.classList.toggle('flipped', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? '⇋ CERMIN: NYALA' : '⇋ CERMIN: MATI';
+  player.mirror = on; savePlayer();
+}
+
+// Show unexpected errors on screen so a screenshot is enough to debug them.
+function reportError(err) {
+  const msg = String(err?.message || err || 'error');
+  const target = $('engineStatus');
+  if (target) target.textContent = `⚠ Error: ${msg}`;
+}
+
 function init() {
+  setMirror(Boolean(player.mirror));
+  document.addEventListener('click', (e) => {
+    if (e.target?.closest?.('#flipButton')) setMirror(!$('cameraBox').classList.contains('flipped'));
+  });
+  globalThis.addEventListener?.('error', (e) => reportError(e.error || e.message));
+  globalThis.addEventListener?.('unhandledrejection', (e) => reportError(e.reason));
+  try { initRest(); } catch (err) { reportError(err); }
+}
+
+function initRest() {
   window.CourseVideo.init();
   for (let i = 0; i < 5; i++) $('holdBar').append(document.createElement('i'));
   $('playerName').value = player.name || '';
@@ -921,15 +949,6 @@ function init() {
     if (!confirm('Hapus progres level workshop? Hitungan chain di journal tetap ada.')) return;
     player.level = 0; savePlayer(); journal('Workshop: progres di-reset'); showJournal();
   });
-  // Mirror toggle: OFF = the raw camera (like a photo), ON = like a mirror. Remembered per browser.
-  const setMirror = (on) => {
-    $('cameraBox').classList.toggle('flipped', on);
-    $('flipButton').setAttribute('aria-pressed', String(on));
-    $('flipButton').textContent = on ? '⇋ CERMIN: NYALA' : '⇋ CERMIN: MATI';
-    player.mirror = on; savePlayer();
-  };
-  setMirror(Boolean(player.mirror));
-  $('flipButton').addEventListener('click', () => setMirror(!$('cameraBox').classList.contains('flipped')));
   $('runButton').addEventListener('click', () => runRules($('rulesEditor').value));
   $('resetRulesButton').addEventListener('click', () => {
     $('rulesEditor').value = defaultParams;

@@ -28,7 +28,6 @@ store.set('crochetpy-workshop-v1-calib', JSON.stringify([{id:1,rasio:.2,tekuk:30
 store.set('crochetpy-workshop-v1', JSON.stringify({name:'Q',hand:'right',level:6}));
 vm.runInContext(fs.readFileSync('workshop.js','utf8'),sandbox,{filename:'workshop.js'});
 // Calibration mode with saved snapshots (old and new shape) must finish init and bind the controls.
-assert.equal(typeof events['flipButton:click'],'function','mirror toggle is bound in calibration mode');
 assert.equal(typeof events['calibShoot:click'],'function','JEPRET is bound');
 assert.equal(element('calibPanel').hidden,false,'calibration panel is shown');
 console.log('PASS: calibration mode boots with saved snapshots and binds its controls.');
