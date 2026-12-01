@@ -11,3 +11,7 @@ Result used in `rules.py`:
 - Slip knot, chain, single crochet: correct poses ranged 0.03-1.79 while
   stitching, so these levels only require both hands in view; the coach judges.
 - Yarn hand: correct and wrong overlapped, so its rules stay off.
+
+`2026-12-01-recordings.json`: export from the calibration panel (18 short
+recordings with per-frame landmarks for both hands, tagged by phase and
+sub-step, plus 19 snapshots). Landmarks only; no video or photos.
