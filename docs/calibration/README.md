@@ -15,3 +15,15 @@ Result used in `rules.py`:
 `2026-12-01-recordings.json`: export from the calibration panel (18 short
 recordings with per-frame landmarks for both hands, tagged by phase and
 sub-step, plus 19 snapshots). Landmarks only; no video or photos.
+
+## Sub-step examples (`steps.json`)
+
+Built from the recordings with:
+
+    python3 scripts/build_steps.py docs/calibration/2026-12-01-recordings.json steps.json
+
+Levels 2-5 then ask for their sub-steps in order (slip knot 2a-2f, chain 3b-3e,
+11 chains 4, single crochet 5a/5c/5d). A pose counts when it is within the
+step's limit x TOLERANSI and closer to that step than to the level's other
+steps. 5b had no frames with both hands visible, so it is shown but skipped.
+To add or improve examples, export SEMUA DATA again and rebuild.

@@ -116,6 +116,8 @@ function runRules(params, silent = false) {
     if (!fn) throw new Error('Fungsi check_pose() tidak ditemukan.');
     if (pyCheck) pyCheck.destroy();
     pyCheck = fn;
+    const tol = ns.get('TOLERANSI');
+    tolerance = typeof tol === 'number' && tol > 0 ? tol : 1;
     ns.destroy();
     engine = 'python';
     $('engineStatus').textContent = 'Aturan jalan di Python 🐍 (rules.py)';
@@ -364,6 +366,7 @@ function updateStatus(ok, msg, hands, pts, now) {
     }
   } else metric.hidden = true;
 
+  if (updateSteps(ok, msg, hands, now)) return;
   if (CALIBRATE || holdDone) return;
   if (ok) { holdStart = holdStart || now; lastOkAt = now; }
   else if (now - lastOkAt > GRACE_MS) { holdStart = 0; }
@@ -382,6 +385,111 @@ function setHold(progress) {
   const filled = Math.round(progress * 5);
   [...$('holdBar').children].forEach((c, i) => c.classList.toggle('on', i < filled));
   $('holdBar').setAttribute('aria-valuenow', String(filled));
+}
+
+// ---------- mode langkah: sub-step matching from the coach's recordings ----------
+// steps.json is built by scripts/build_steps.py. A live pose counts as the current
+// sub-step when it is within that step's limit x TOLERANSI AND closer to it than to
+// any other sub-step of the same level. Sub-steps must be done in order.
+const STEP_HOLD_MS = 800;
+let tolerance = 1;
+let stepData = null;
+let stepIndex = 0;
+let stepHoldStart = 0;
+let stepLastOk = 0;
+
+async function loadSteps() {
+  try {
+    const r = await fetch('steps.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    const data = await r.json();
+    for (const s of data.steps) if (s.examples) s.examples = s.examples.map((e) => Float32Array.from(e));
+    stepData = data;
+    if (!CALIBRATE && !$('gameScreen').hidden) renderSteps();
+  } catch { stepData = null; }
+}
+
+const levelSteps = (lv) => (stepData?.steps || []).filter((s) => s.level === lv);
+const activeSteps = (lv) => levelSteps(lv).filter((s) => !s.skip);
+
+function poseVector(hands) {
+  if (hands.length < 2) return null;
+  const flip = player.hand === 'left' ? -1 : 1;   // examples were recorded right-handed
+  const out = [];
+  for (const h of hands.slice(0, 2)) {
+    const p = h.pts; const s = Math.hypot(p[9][0] - p[0][0], p[9][1] - p[0][1]) || 1e-6;
+    for (const q of p) out.push(flip * (q[0] - p[0][0]) / s, (q[1] - p[0][1]) / s);
+  }
+  const a = hands[0].pts, b = hands[1].pts; const s1 = Math.hypot(a[9][0] - a[0][0], a[9][1] - a[0][1]) || 1e-6;
+  out.push(flip * (b[0][0] - a[0][0]) / s1, (b[0][1] - a[0][1]) / s1);
+  return out;
+}
+
+function nearestDistance(step, v) {
+  let best = Infinity;
+  for (const e of step.examples) {
+    let d = 0;
+    for (let i = 0; i < e.length; i += 1) { const x = e[i] - v[i]; d += x * x; }
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
+function matchStep(level, idx, v) {
+  const steps = activeSteps(level);
+  const target = steps[idx];
+  if (!target || !v) return { ok: false, target };
+  let nearest = null, nearestD = Infinity, targetD = Infinity;
+  for (const s of steps) {
+    const d = nearestDistance(s, v);
+    if (s === target) targetD = d;
+    if (d < nearestD) { nearestD = d; nearest = s; }
+  }
+  return { ok: targetD <= target.limit * tolerance && nearest === target, target, distance: targetD, limit: target.limit * tolerance };
+}
+
+function renderSteps() {
+  const list = $('stepList');
+  const all = levelSteps(player.level);
+  list.hidden = CALIBRATE || !all.length;
+  list.replaceChildren();
+  const active = activeSteps(player.level);
+  for (const s of all) {
+    const i = active.indexOf(s);
+    const state = s.skip ? 'skip' : i < stepIndex ? 'done' : i === stepIndex ? 'now' : '';
+    const li = el('li', state);
+    li.append(el('span', 'mark', { done: '✓', now: '▶', skip: '–' }[state] || '○'), el('span', null, s.skip ? `${s.name} (contoh belum cukup, dicek coach)` : s.name));
+    if (state === 'now') li.setAttribute('aria-current', 'step');
+    list.append(li);
+  }
+}
+
+// Returns true when the level has sub-steps and this function took over the hold logic.
+function updateSteps(ok, msg, hands, now) {
+  if (CALIBRATE || holdDone) return false;
+  const steps = activeSteps(player.level);
+  if (!steps.length) return false;
+  const status = $('statusText');
+  const m = ok ? matchStep(player.level, stepIndex, poseVector(hands)) : { ok: false, target: steps[stepIndex] };
+  if (m.ok) { stepHoldStart = stepHoldStart || now; stepLastOk = now; }
+  else if (now - stepLastOk > GRACE_MS) stepHoldStart = 0;
+  const part = stepHoldStart ? Math.min(1, (now - stepHoldStart) / STEP_HOLD_MS) : 0;
+  setHold((stepIndex + part) / steps.length);
+  if (!ok) { status.textContent = msg.toUpperCase(); status.className = 'status bad'; }
+  else {
+    status.textContent = (m.ok ? `✓ ${m.target.name}` : `LAKUKAN: ${m.target.name}`).toUpperCase();
+    status.className = 'status ' + (m.ok ? 'ok' : 'bad');
+  }
+  if (part >= 1) {
+    stepIndex += 1; stepHoldStart = 0;
+    renderSteps();
+    if (stepIndex >= steps.length) {
+      holdDone = true; setHold(1);
+      status.textContent = 'SEMUA LANGKAH SELESAI! PANGGIL HELPER.'; status.className = 'status ok';
+      $('coachHint').textContent = 'Mantap! Panggil helper untuk cek, lalu helper tekan COACH OK dan isi sandinya.';
+    }
+  }
+  return true;
 }
 
 // ---------- helper PIN for COACH OK ----------
@@ -403,7 +511,7 @@ async function pinHelper(pin) {
 }
 
 function openCoachModal() {
-  if (!holdDone) return;
+  if (!LEVELS[player.level]?.coach && !holdDone) return;
   $('coachPin').value = ''; $('coachError').textContent = '';
   $('coachModal').hidden = false;
   $('coachPin').focus();
@@ -457,8 +565,13 @@ function renderLevels() {
   $('levelHelp').textContent = player.level >= LEVELS.length ? 'Semua level CLEAR! Kamu keren 🎉' : lv.help;
   showGuide(Math.min(player.level, LEVELS.length - 1));
   $('chainCard').hidden = !lv.chains;
-  $('coachButton').disabled = true;
-  $('coachHint').textContent = lv.coach ? 'Tahan posisi 3 detik dulu, lalu panggil coach.' : 'Level ini naik otomatis setelah tahan 3 detik.';
+  $('coachButton').disabled = !lv.coach;
+  const hasSteps = activeSteps(player.level).length > 0;
+  $('coachHint').textContent = lv.coach
+    ? (hasSteps ? 'Ikuti langkah di atas satu per satu. Helper bisa cek kapan saja lewat COACH OK.' : 'Tahan posisi 3 detik dulu, lalu panggil helper.')
+    : 'Level ini naik otomatis setelah tahan 3 detik.';
+  stepIndex = 0; stepHoldStart = 0; stepLastOk = 0;
+  renderSteps();
   holdStart = 0; lastOkAt = 0; holdDone = player.level >= LEVELS.length; setHold(0);
   renderChains();
 }
@@ -1050,6 +1163,7 @@ function init() {
 }
 
 function initRest() {
+  loadSteps();
   window.CourseVideo.init();
   for (let i = 0; i < 5; i++) $('holdBar').append(document.createElement('i'));
   $('playerName').value = player.name || '';
