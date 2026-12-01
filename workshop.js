@@ -13,6 +13,8 @@ const HOLD_MS = 3000;          // pose must stay OK this long
 const GRACE_MS = 600;          // short detection drop-outs (a lost frame) don't reset the hold
 const TRACK_EVERY_MS = 100;    // ~10 checks per second
 const CHAIN_TARGET = 11;
+// Open workshop.html?kalibrasi to show the exact values rules.py checks (for tuning thresholds).
+const CALIBRATE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('kalibrasi');
 
 // MediaPipe labels handedness as if the image were a mirrored selfie.
 // Our preview is NOT mirrored, so a label of "Left" usually means the person's right hand.
@@ -325,7 +327,18 @@ function updateStatus(ok, msg, hands, pts, now) {
   const metric = $('metricPill');
   if (hands.length && pts.length >= 2) {
     const t = hands[0].pts; const a = t[pts[0]], b = t[pts[1]];
-    metric.hidden = false; metric.textContent = `TITIK ${pts[0]} ↔ ${pts[1]} = ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)}`;
+    metric.hidden = false;
+    if (CALIBRATE) {
+      // Same numbers rules.py compares against JARAK_MAKS and SUDUT_MIN.
+      const d2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const rasio = d2(t[4], t[8]) / (d2(t[0], t[9]) || 1e-6);
+      const v1 = [t[5][0] - t[6][0], t[5][1] - t[6][1]], v2 = [t[8][0] - t[6][0], t[8][1] - t[6][1]];
+      const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1e-6);
+      const tekuk = 180 - Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+      metric.textContent = `RASIO ${rasio.toFixed(2)} · TEKUK ${tekuk.toFixed(0)}°`;
+    } else {
+      metric.textContent = `TITIK ${pts[0]} ↔ ${pts[1]} = ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)}`;
+    }
   } else metric.hidden = true;
 
   if (holdDone) return;
