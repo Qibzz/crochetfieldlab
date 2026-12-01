@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="workshop.css?v=22" />
+  <link rel="stylesheet" href="workshop.css?v=23" />
 </head>
 <body>
   <!-- WELCOME -->
@@ -74,17 +74,23 @@
             <button id="calibClear" type="button" class="btn btn-light">HAPUS SEMUA</button>
             <button id="recButton" type="button" class="btn btn-accent">● REKAM 15 DTK</button>
           </div>
-          <div class="rec-step">
-            <label for="recStep">LANGKAH (opsional):</label>
-            <input id="recStep" type="text" maxlength="40" placeholder="mis. 1 renggangkan benang" autocomplete="off" />
-          </div>
           <div class="substep-row">
             <label for="substepSelect" class="hint dark">SUB-LANGKAH:</label>
             <select id="substepSelect" class="substep-select"></select>
-            <input id="substepCustom" class="substep-input" type="text" maxlength="40" placeholder="atau tulis sendiri, mis. 3a kait benang" />
+            <button id="substepDel" type="button" class="btn btn-light small-btn" aria-label="Hapus sub-langkah yang dipilih">−</button>
+          </div>
+          <div class="substep-row">
+            <label for="substepCustom" class="hint dark">TAMBAH:</label>
+            <input id="substepCustom" class="substep-input" type="text" maxlength="40" placeholder="mis. 2e kencangkan simpul" />
+            <button id="substepAdd" type="button" class="btn btn-gold small-btn">+ TAMBAH</button>
+          </div>
+          <div class="substep-row">
+            <span id="recCount" class="hint dark">Rekaman tersimpan: 0</span>
+            <button id="recExport" type="button" class="btn btn-light small-btn">⬇ SEMUA DATA (1 FILE)</button>
+            <label class="hint dark rec-video"><input id="recVideo" type="checkbox" /> simpan video juga</label>
           </div>
           <p id="calibStatus" class="hint dark" aria-live="polite">Lakukan pose yang BENAR, tekan JEPRET (hitungan 2 detik). Semua foto dianggap contoh benar.</p>
-          <p id="calibAdvice" class="calib-advice">Butuh minimal 1 foto BENAR dan 1 foto SALAH.</p>
+          <p id="calibAdvice" class="calib-advice">Belum ada contoh. Tekan JEPRET saat posisi benar.</p>
         </div>
         <div id="cameraBox" class="camera-box">
           <video id="cameraVideo" autoplay muted playsinline></video>
@@ -282,6 +288,6 @@
   </div>
 
   <script src="course-video.js"></script>
-  <script src="workshop.js?v=22" type="module"></script>
+  <script src="workshop.js?v=23" type="module"></script>
 </body>
 </html>

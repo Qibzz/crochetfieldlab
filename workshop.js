@@ -433,7 +433,7 @@ function renderCalibLevels() {
     txt.append(el('span', null, lv.name), el('span', null, lv.sub), el('span', 'state', i === calibLevel ? `DIPILIH · ${count} FOTO` : `${count} FOTO`));
     b.append(txt);
     b.setAttribute('aria-pressed', String(i === calibLevel));
-    b.addEventListener('click', () => { calibLevel = i; calibBuffer = []; if ($('substepCustom')) $('substepCustom').value = ''; renderSubsteps(); renderCalibLevels(); renderCalib(); });
+    b.addEventListener('click', () => { calibLevel = i; calibBuffer = []; renderSubsteps(); renderCalibLevels(); renderCalib(); });
     li.append(b); list.append(li);
   });
   $('hudLevel').textContent = `KALIBRASI · ${LEVELS[calibLevel].name}`;
@@ -505,13 +505,32 @@ const SUBSTEPS = {
   4: ['4 ulangi chain sampai 11'],
   5: ['5a tusuk ke chain', '5b yarn over dan tarik', '5c yarn over dan tarik lewat 2 loop'],
 };
-function currentSubstep() {
-  const custom = ($('substepCustom')?.value || '').trim();
-  return custom || $('substepSelect')?.value || '';
-}
-function renderSubsteps() {
+const SUBSTEP_STORE = WORKSHOP_STORE + '-substeps';
+let customSubsteps = readJSON(SUBSTEP_STORE, {}) || {};
+const substepsFor = (lv) => [...(SUBSTEPS[lv] || []), ...(customSubsteps[lv] || [])];
+function currentSubstep() { return $('substepSelect')?.value || ''; }
+function renderSubsteps(select) {
   const sel = $('substepSelect'); if (!sel) return;
-  sel.replaceChildren(...(SUBSTEPS[calibLevel] || []).map((s) => { const o = el('option', null, s); o.value = s; return o; }));
+  const mine = new Set(customSubsteps[calibLevel] || []);
+  sel.replaceChildren(...substepsFor(calibLevel).map((s) => { const o = el('option', null, mine.has(s) ? `${s} ★` : s); o.value = s; return o; }));
+  if (select) sel.value = select;
+  $('substepDel').disabled = !mine.has(sel.value);
+}
+function addSubstep() {
+  const text = ($('substepCustom').value || '').trim().slice(0, 40);
+  if (!text) return;
+  const list = customSubsteps[calibLevel] = customSubsteps[calibLevel] || [];
+  if (!substepsFor(calibLevel).includes(text)) list.push(text);
+  writeJSON(SUBSTEP_STORE, customSubsteps);
+  $('substepCustom').value = '';
+  renderSubsteps(text);
+}
+function deleteSubstep() {
+  const v = currentSubstep(); const list = customSubsteps[calibLevel] || [];
+  if (!list.includes(v)) return;
+  customSubsteps[calibLevel] = list.filter((s) => s !== v);
+  writeJSON(SUBSTEP_STORE, customSubsteps);
+  renderSubsteps();
 }
 let calibSamples = readJSON(CALIB_STORE, []) || [];
 const saveCalib = () => writeJSON(CALIB_STORE, calibSamples);
@@ -660,7 +679,7 @@ function startRecording() {
   const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) => globalThis.MediaRecorder?.isTypeSupported?.(t)) || '';
   let recorder = null; const chunks = [];
   try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { recorder = null; }
-  const step = ($('recStep').value || '').trim().slice(0, 40);
+  const step = currentSubstep();
   recording = { start: performance.now(), frames: [], phase: LEVELS[calibLevel].name, step, recorder, chunks, type };
   if (recorder) { recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data); recorder.start(500); }
   $('recButton').textContent = '■ STOP';
@@ -673,6 +692,26 @@ function startRecording() {
   }, 1000);
 }
 
+// Recordings stay in this browser (localStorage) until exported as one file.
+const REC_STORE = WORKSHOP_STORE + '-recordings';
+let recordings = readJSON(REC_STORE, []) || [];
+function storeRecording(rec) {
+  recordings.push(rec);
+  try { localStorage.setItem(REC_STORE, JSON.stringify(recordings)); }
+  catch { recordings.pop(); saveFile(new Blob([JSON.stringify(rec)], { type: 'application/json' }), `${rec.file}.json`); $('calibStatus').textContent = 'Memori browser penuh: rekaman ini langsung di-download. Export SEMUA DATA lalu hapus.'; }
+  renderRecCount();
+}
+function renderRecCount() {
+  const by = {}; recordings.forEach((r) => { const k = r.step || r.phase; by[k] = (by[k] || 0) + 1; });
+  const detail = Object.entries(by).map(([k, n]) => `${k} ×${n}`).join(', ');
+  $('recCount').textContent = `Rekaman tersimpan: ${recordings.length}${detail ? ' (' + detail + ')' : ''}`;
+}
+function exportAll() {
+  const bundle = { exported: new Date().toISOString(), recordings, snapshots: calibSamples.map(({ img, ...s }) => s) };
+  saveFile(new Blob([JSON.stringify(bundle)], { type: 'application/json' }), `crochetpy-kalibrasi-${new Date().toISOString().slice(0, 10)}.json`);
+  $('calibStatus').textContent = `${recordings.length} rekaman + ${calibSamples.length} foto dalam 1 file. Upload file itu ke Claude.`;
+}
+
 function stopRecording() {
   const r = recording; if (!r) return;
   recording = null; clearInterval(r.timer);
@@ -683,10 +722,10 @@ function stopRecording() {
   const meta = { phase: r.phase, step: r.step, level: LEVELS.findIndex((l) => l.name === r.phase), mirror: Boolean(player.mirror), hand: player.hand,
     note: 'pts = 21 MediaPipe landmarks [x, y, z], x/y 0..1 of the raw (unmirrored) camera frame; hands[0] = dominant hand',
     frames: r.frames };
-  saveFile(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `${base}.json`);
+  storeRecording({ ...meta, id: Date.now(), file: base });
   const finish = () => {
-    if (r.chunks.length) saveFile(new Blob(r.chunks, { type: r.type || 'video/webm' }), `${base}.${(r.type || '').includes('mp4') ? 'mp4' : 'webm'}`);
-    $('calibStatus').textContent = `Selesai! ${r.frames.length} frame tersimpan. Kirim file .json (dan videonya kalau bisa) ke Claude.`;
+    if ($('recVideo')?.checked && r.chunks.length) saveFile(new Blob(r.chunks, { type: r.type || 'video/webm' }), `${base}.${(r.type || '').includes('mp4') ? 'mp4' : 'webm'}`);
+    $('calibStatus').textContent = `Selesai! ${r.frames.length} frame tersimpan di browser (${r.step || r.phase}).`;
   };
   if (r.recorder && r.recorder.state !== 'inactive') { r.recorder.onstop = finish; r.recorder.stop(); } else finish();
 }
@@ -1033,8 +1072,17 @@ function initRest() {
     $('calibApply').addEventListener('click', applyCalib);
     $('calibCopy').addEventListener('click', copyCalib);
     $('recButton').addEventListener('click', startRecording);
-    renderSubsteps();
-    $('calibClear').addEventListener('click', () => { if (!confirm('Hapus semua foto kalibrasi?')) return; calibSamples = []; saveCalib(); renderCalib(); });
+    $('substepAdd').addEventListener('click', addSubstep);
+    $('substepCustom').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSubstep(); } });
+    $('substepDel').addEventListener('click', deleteSubstep);
+    $('substepSelect').addEventListener('change', () => renderSubsteps($('substepSelect').value));
+    $('recExport').addEventListener('click', exportAll);
+    renderSubsteps(); renderRecCount();
+    $('calibClear').addEventListener('click', () => {
+      if (!confirm('Hapus semua foto DAN rekaman kalibrasi? Export SEMUA DATA dulu kalau belum.')) return;
+      calibSamples = []; saveCalib(); recordings = []; try { localStorage.removeItem(REC_STORE); } catch { /* ignore */ }
+      renderCalib(); renderRecCount(); renderCalibLevels();
+    });
     renderCalib();
   }
   $('journalButton').addEventListener('click', showJournal);
