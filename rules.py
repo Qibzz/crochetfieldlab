@@ -10,26 +10,19 @@
 import math
 
 # === PARAMETER ===
-# Jarak jempol (4) ke telunjuk (8), dibagi ukuran telapak (0 -> 9).
-# Makin kecil angkanya, makin rapat jepitan yang diminta.
-JARAK_MAKS = 0.35
-
-# Tekukan telunjuk minimal, dalam derajat (0 = aturan dimatikan).
-SUDUT_MIN = 0
-
-# --- Tangan benang (tangan satunya) ---
-# Jarak jempol (4) ke jari tengah (12), dibagi ukuran telapak.
-# Benang dijepit di antara dua jari ini. 9 = aturan dimatikan.
-JEPIT_BENANG_MAKS = 9
-
-# Tekukan telunjuk tangan benang minimal, dalam derajat.
-# Telunjuk dipakai untuk mengaitkan benang. 0 = aturan dimatikan.
-SUDUT_BENANG_MIN = 0
-
-# Angka di atas hasil kalibrasi 1 Des 2026 (45 foto tangan coach):
-# pegang hakpen benar rasio 0.06-0.20, salah 0.49-0.61, jadi batasnya 0.35.
-# Sudut telunjuk dan tangan benang belum bisa membedakan benar/salah, jadi dimatikan.
+# Seberapa longgar penilaian posisi tangan.
+# 1.0 = sesuai contoh coach. Lebih besar = lebih longgar, lebih kecil = lebih ketat.
+# Coba 1.5 atau 0.7, tekan RUN, lalu rasakan bedanya!
+TOLERANSI = 1.0
 # === END PARAMETER ===
+
+# --- Angka dasar hasil kalibrasi coach (1 Des 2026, 45 foto) ---
+# Pegang hakpen benar: rasio 0.06-0.20, salah: 0.49-0.61, jadi batasnya 0.35.
+JARAK_MAKS = 0.35
+# Sudut telunjuk dan tangan benang belum bisa membedakan benar/salah, jadi dimatikan.
+SUDUT_MIN = 0
+JEPIT_BENANG_MAKS = 9
+SUDUT_BENANG_MIN = 0
 
 
 def jarak(a, b):
@@ -77,9 +70,9 @@ def check_pose(level, tangan_list):
     rasio = jarak(t[4], t[8]) / ukuran_telapak(t)
     tekuk = tekukan(t[5], t[6], t[8])
 
-    if rasio > JARAK_MAKS:
+    if rasio > JARAK_MAKS * TOLERANSI:
         return False, "Dekatkan jempol ke telunjuk, jepit hakpennya", [4, 8]
-    if tekuk < SUDUT_MIN:
+    if tekuk < SUDUT_MIN / TOLERANSI:
         return False, "Tekuk sedikit telunjukmu", [5, 6, 8]
 
     # Tangan benang hanya dinilai kalau kelihatan di kamera.
@@ -87,8 +80,8 @@ def check_pose(level, tangan_list):
         b = tangan_list[1]
         jepit = jarak(b[4], b[12]) / ukuran_telapak(b)
         tekuk_b = tekukan(b[5], b[6], b[8])
-        if jepit > JEPIT_BENANG_MAKS:
+        if jepit > JEPIT_BENANG_MAKS * TOLERANSI:
             return False, "Tangan benang: jepit benang dengan jempol dan jari tengah", [4, 8]
-        if tekuk_b < SUDUT_BENANG_MIN:
+        if tekuk_b < SUDUT_BENANG_MIN / TOLERANSI:
             return False, "Tangan benang: tekuk telunjuk untuk mengait benang", [4, 8]
     return True, "Posisi sesuai panduan!", [4, 8]

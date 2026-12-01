@@ -91,7 +91,7 @@ async function startPython() {
   defaultRules = await loadRulesSource();
   defaultParams = extractParams(defaultRules);
   $('rulesFull').textContent = defaultRules || '(rules.py tidak bisa dimuat)';
-  const saved = readJSON(WORKSHOP_STORE + '-params', null);
+  const saved = readJSON(WORKSHOP_STORE + '-params-v2', null); // v2: editor now holds only TOLERANSI
   $('rulesEditor').value = typeof saved === 'string' && saved.trim() ? saved : defaultParams;
   try {
     const { loadPyodide } = await import(PYODIDE + 'pyodide.mjs');
@@ -119,7 +119,7 @@ function runRules(params, silent = false) {
     ns.destroy();
     engine = 'python';
     $('engineStatus').textContent = 'Aturan jalan di Python 🐍 (rules.py)';
-    if (!silent) { $('rulesMessage').textContent = 'Angka baru dipakai! ✓'; writeJSON(WORKSHOP_STORE + '-params', params); }
+    if (!silent) { $('rulesMessage').textContent = 'Angka baru dipakai! ✓'; writeJSON(WORKSHOP_STORE + '-params-v2', params); }
   } catch (err) {
     const last = String(err?.message || err).trim().split('\n').filter(Boolean).pop();
     $('rulesMessage').textContent = 'Ups, ada error: ' + last + ' — angka lama tetap dipakai.';
@@ -1024,7 +1024,7 @@ function initRest() {
   $('runButton').addEventListener('click', () => runRules($('rulesEditor').value));
   $('resetRulesButton').addEventListener('click', () => {
     $('rulesEditor').value = defaultParams;
-    try { localStorage.removeItem(WORKSHOP_STORE + '-params'); } catch { /* ignore */ }
+    try { localStorage.removeItem(WORKSHOP_STORE + '-params-v2'); } catch { /* ignore */ }
     runRules(defaultParams, true);
     $('rulesMessage').textContent = 'Angka dikembalikan ke bawaan.';
   });
