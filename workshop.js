@@ -549,7 +549,7 @@ function renderCalib() {
     else li.append(el('span', null, 'BENANG: tidak terlihat'));
     const del = el('button', 'btn btn-light del', 'HAPUS'); del.type = 'button';
     del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); renderCalibLevels(); });
-    li.append(labels, del);
+    li.append(del);
     list.append(li);
   });
   const r = recommend(), y = recommendYarn();
@@ -907,7 +907,7 @@ function init() {
   if (CALIBRATE) {
     $('calibPanel').hidden = false;
     $('calibBar').hidden = false;
-    document.body.classList.add('calib-mode');
+    document.body?.classList.add('calib-mode');
     $('hudLevel').textContent = 'KALIBRASI';
     $('calibShoot').addEventListener('click', calibShoot);
     $('calibApply').addEventListener('click', applyCalib);
