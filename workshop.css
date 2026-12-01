@@ -194,3 +194,7 @@ textarea.code{min-height:150px}
 .calib-item.good{border-color:var(--ok)} .calib-item.bad{border-color:var(--bad)}
 .calib-item .del{align-self:flex-end;min-height:28px;font-size:8px;padding:0 6px;box-shadow:none;border-width:2px}
 .calib-advice{font-size:10px;line-height:2;padding:10px;background:var(--paper);border:3px dashed var(--mortar)}
+
+/* ?kalibrasi: only the calibration tools stay visible */
+.calib-mode .level-map,.calib-mode .guide,.calib-mode .hold-row,.calib-mode #coachHint,.calib-mode #journalButton,.calib-mode #toast,.calib-mode #chainCard{display:none!important}
+.calib-mode .game-grid{grid-template-columns:minmax(0,1fr) minmax(240px,320px)}

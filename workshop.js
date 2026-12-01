@@ -283,7 +283,8 @@ function loop() {
     return;
   }
   const hands = orderHands(result);
-  const [ok, msg, pts] = checkPose(player.level, hands.map((h) => h.pts));
+  // Calibration mode always checks the PEGANG HAKPEN rule and never changes levels.
+  const [ok, msg, pts] = checkPose(CALIBRATE ? 1 : player.level, hands.map((h) => h.pts));
   draw(hands, pts, ok);
   updateStatus(ok, msg, hands, pts, now);
 }
@@ -335,7 +336,7 @@ function updateStatus(ok, msg, hands, pts, now) {
   status.className = 'status ' + (ok ? 'ok' : 'bad');
 
   const toast = $('toast');
-  if (player.level === 0 && hands.length) { toast.hidden = false; toast.textContent = `TANGAN TERDETEKSI! ${Math.min(2, hands.length)}/2 ${hands.length >= 2 ? '✓' : ''}`; }
+  if (!CALIBRATE && player.level === 0 && hands.length) { toast.hidden = false; toast.textContent = `TANGAN TERDETEKSI! ${Math.min(2, hands.length)}/2 ${hands.length >= 2 ? '✓' : ''}`; }
   else toast.hidden = true;
 
   const metric = $('metricPill');
@@ -350,7 +351,7 @@ function updateStatus(ok, msg, hands, pts, now) {
     }
   } else metric.hidden = true;
 
-  if (holdDone) return;
+  if (CALIBRATE || holdDone) return;
   if (ok) { holdStart = holdStart || now; lastOkAt = now; }
   else if (now - lastOkAt > GRACE_MS) { holdStart = 0; }
   const progress = holdStart ? Math.min(1, (now - holdStart) / HOLD_MS) : 0;
@@ -384,7 +385,7 @@ function renderLevels() {
     list.append(li);
   });
   const lv = LEVELS[Math.min(player.level, LEVELS.length - 1)];
-  $('hudLevel').textContent = String(player.level);
+  $('hudLevel').textContent = CALIBRATE ? 'KALIBRASI' : String(player.level);
   $('levelHelp').textContent = player.level >= LEVELS.length ? 'Semua level CLEAR! Kamu keren 🎉' : lv.help;
   showGuide(Math.min(player.level, LEVELS.length - 1));
   $('chainCard').hidden = !lv.chains;
@@ -833,6 +834,8 @@ function init() {
   if (CALIBRATE) {
     $('calibPanel').hidden = false;
     $('calibBar').hidden = false;
+    document.body.classList.add('calib-mode');
+    $('hudLevel').textContent = 'KALIBRASI';
     $('calibShoot').addEventListener('click', calibShoot);
     $('calibApply').addEventListener('click', applyCalib);
     $('calibCopy').addEventListener('click', copyCalib);
@@ -878,7 +881,7 @@ function init() {
   $('boothBack').addEventListener('click', closeBooth);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAnimationFrame(rafId); else if (stream && landmarker) { cancelAnimationFrame(rafId); loop(); } });
 
-  if (player.name) { if (player.level >= LEVELS.length) showFinish(); else showGame(); }
+  if (player.name) { if (player.level >= LEVELS.length && !CALIBRATE) showFinish(); else showGame(); }
   startPython();
 }
 
