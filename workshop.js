@@ -306,7 +306,7 @@ function draw(hands, highlight, ok) {
     ctx.strokeStyle = '#FFD6E8'; ctx.lineWidth = 3 * dpr;
     for (const [a, b] of LINKS) { const p = P(hand.pts[a]), q = P(hand.pts[b]); ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke(); }
     hand.pts.forEach((pt, i) => {
-      const hot = hi === 0 && highlight.includes(i);
+      const hot = (hi === 0 && highlight.includes(i)) || (hi === 1 && checkLevel() >= 1 && [4, 8, 12].includes(i));
       const s = (hot ? 12 : 8) * dpr; const [x, y] = P(pt);
       ctx.fillStyle = hot ? (ok ? '#7FE08F' : '#FFC23D') : '#FFFFFF';
       ctx.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s);
@@ -324,9 +324,18 @@ function measure(t) {
   return { rasio, tekuk };
 }
 
+const checkLevel = () => (CALIBRATE ? calibLevel : player.level);
+
+// Yarn hand: thumb (4) to middle finger (12) pinch, and index bend.
+function measureYarn(t) {
+  const d2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const { tekuk } = measure(t);
+  return { jepit: d2(t[4], t[12]) / (d2(t[0], t[9]) || 1e-6), tekukB: tekuk };
+}
+
 function updateStatus(ok, msg, hands, pts, now) {
   if (CALIBRATE) {
-    if (hands.length) { calibBuffer.push({ ...measure(hands[0].pts), t: now }); }
+    if (hands.length) { calibBuffer.push({ ...measure(hands[0].pts), ...(hands[1] ? measureYarn(hands[1].pts) : {}), t: now }); }
     calibBuffer = calibBuffer.filter((s) => now - s.t < 600);
   }
   const rule = $('activeRule');
@@ -345,7 +354,9 @@ function updateStatus(ok, msg, hands, pts, now) {
     metric.hidden = false;
     if (CALIBRATE) {
       const { rasio, tekuk } = measure(t);
-      metric.textContent = `RASIO ${rasio.toFixed(2)} · TEKUK ${tekuk.toFixed(0)}°`;
+      let txt = `HAKPEN R ${rasio.toFixed(2)} · T ${tekuk.toFixed(0)}°`;
+      if (hands[1]) { const y = measureYarn(hands[1].pts); txt += ` | BENANG J ${y.jepit.toFixed(2)} · T ${y.tekukB.toFixed(0)}°`; }
+      metric.textContent = txt;
     } else {
       metric.textContent = `TITIK ${pts[0]} ↔ ${pts[1]} = ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)}`;
     }
@@ -465,83 +476,125 @@ function calibShoot() {
     clearInterval(t); $('calibShoot').disabled = false;
     if (!calibBuffer.length) { $('calibStatus').textContent = 'Tangan tidak terdeteksi. Coba lagi.'; return; }
     const avg = (k) => calibBuffer.reduce((s, x) => s + x[k], 0) / calibBuffer.length;
-    calibSamples.push({ id: Date.now(), level: calibLevel, rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null, img: snapshotThumb() });
+    const yarn = calibBuffer.filter((s) => s.jepit != null);
+    const avgY = (k) => yarn.reduce((s, x) => s + x[k], 0) / yarn.length;
+    calibSamples.push({
+      id: Date.now(), level: calibLevel, rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null,
+      jepit: yarn.length ? +avgY('jepit').toFixed(3) : null, tekukB: yarn.length ? +avgY('tekukB').toFixed(1) : null, label2: null,
+      img: snapshotThumb(),
+    });
     saveCalib(); renderCalib(); renderCalibLevels();
     $('calibStatus').textContent = 'Tersimpan! Beri label BENAR/SALAH di foto paling baru (bawah kamera).';
   }, 1000);
 }
 
 // Grid search over both thresholds: maximise matching labels, a wrongly rejected
-// correct pose costs double, and ties go to the most lenient pair.
-function recommend() {
-  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel);
-  const good = mine.filter((s) => s.label === 'good');
-  const bad = mine.filter((s) => s.label === 'bad');
+// correct pose costs double, ties go to the most lenient pair, then centre each
+// threshold in the gap between correct and wrong poses.
+function searchThresholds(good, bad, rKey, tKey, rMax = 0.9) {
   if (!good.length || !bad.length) return null;
   let best = null;
-  for (let j = 15; j <= 90; j += 1) {
+  for (let j = 15; j <= rMax * 100; j += 1) {
     for (let s = 0; s <= 60; s += 1) {
       const J = j / 100;
-      const pass = (x) => x.rasio <= J && x.tekuk >= s;
+      const pass = (x) => x[rKey] <= J && x[tKey] >= s;
       const goodOk = good.filter(pass).length, badOk = bad.filter((x) => !pass(x)).length;
       const score = goodOk * 2 + badOk;
-      const cand = { J, s, score, goodOk, badOk };
-      if (!best || score > best.score || (score === best.score && (J > best.J || (J === best.J && s < best.s)))) best = cand;
+      if (!best || score > best.score || (score === best.score && (J > best.J || (J === best.J && s < best.s)))) best = { J, s, score, goodOk, badOk };
     }
   }
-  // Leniency tie-break pushes J to the edge of the bad cluster; centre it in the gap instead.
-  const maxGoodR = Math.max(...good.filter((x) => x.rasio <= best.J && x.tekuk >= best.s).map((x) => x.rasio), 0);
-  const badAbove = bad.map((x) => x.rasio).filter((r) => r > maxGoodR);
+  const okGood = good.filter((x) => x[rKey] <= best.J && x[tKey] >= best.s);
+  const maxGoodR = Math.max(...okGood.map((x) => x[rKey]), 0);
+  const badAbove = bad.map((x) => x[rKey]).filter((r) => r > maxGoodR);
   if (badAbove.length) best.J = Math.min(best.J, (maxGoodR + Math.min(...badAbove)) / 2);
   best.J = Math.round(best.J * 100) / 100;
-  const passGood = good.filter((x) => x.rasio <= best.J && x.tekuk >= best.s);
-  const minGoodT = passGood.length ? Math.min(...passGood.map((x) => x.tekuk)) : best.s;
-  const badBelow = bad.filter((x) => x.rasio <= best.J && x.tekuk < minGoodT).map((x) => x.tekuk);
+  const passGood = good.filter((x) => x[rKey] <= best.J && x[tKey] >= best.s);
+  const minGoodT = passGood.length ? Math.min(...passGood.map((x) => x[tKey])) : best.s;
+  const badBelow = bad.filter((x) => x[rKey] <= best.J && x[tKey] < minGoodT).map((x) => x[tKey]);
   if (badBelow.length) best.s = Math.max(best.s, Math.floor((Math.max(...badBelow) + minGoodT) / 2));
   return { ...best, good: good.length, bad: bad.length };
+}
+
+function recommend() {
+  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel);
+  return searchThresholds(mine.filter((s) => s.label === 'good'), mine.filter((s) => s.label === 'bad'), 'rasio', 'tekuk');
+}
+
+function recommendYarn() {
+  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel && s.jepit != null);
+  return searchThresholds(mine.filter((s) => s.label2 === 'good'), mine.filter((s) => s.label2 === 'bad'), 'jepit', 'tekukB', 2);
 }
 
 function renderCalib() {
   const list = $('calibList'); list.replaceChildren();
   // Newest first, so the latest snapshot sits right under the camera.
   calibSamples.map((s, i) => [s, i]).filter(([s]) => (s.level ?? 1) === calibLevel).reverse().forEach(([s, i]) => {
-    const li = el('li', 'calib-item' + (s.label ? ' ' + s.label : ''));
+    const li = el('li', 'calib-item' + (s.label === 'bad' || s.label2 === 'bad' ? ' bad' : s.label === 'good' ? ' good' : ''));
     if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
-    li.append(el('span', null, `#${i + 1} · ${LEVELS[s.level ?? 1].name} · RASIO ${s.rasio.toFixed(2)} · TEKUK ${Math.round(s.tekuk)}°`));
-    const labels = el('div', 'labels');
-    for (const [val, text] of [['good', '✓ BENAR'], ['bad', '✗ SALAH']]) {
-      const b = el('button', 'btn btn-light ' + val, text); b.type = 'button';
-      b.setAttribute('aria-pressed', String(s.label === val));
-      b.addEventListener('click', () => { s.label = s.label === val ? null : val; saveCalib(); renderCalib(); renderCalibLevels(); });
-      labels.append(b);
-    }
+    li.append(el('span', null, `#${i + 1} · ${LEVELS[s.level ?? 1].name}`));
+    const row = (title, key, value) => {
+      li.append(el('span', null, `${title}: ${value}`));
+      const labels = el('div', 'labels');
+      for (const [val, text] of [['good', '✓ BENAR'], ['bad', '✗ SALAH']]) {
+        const b = el('button', 'btn btn-light ' + val, text); b.type = 'button';
+        b.setAttribute('aria-pressed', String(s[key] === val));
+        b.setAttribute('aria-label', `${title} ${text}`);
+        b.addEventListener('click', () => { s[key] = s[key] === val ? null : val; saveCalib(); renderCalib(); renderCalibLevels(); });
+        labels.append(b);
+      }
+      li.append(labels);
+    };
+    row('HAKPEN', 'label', `R ${s.rasio.toFixed(2)} · T ${Math.round(s.tekuk)}°`);
+    if (s.jepit != null) row('BENANG', 'label2', `J ${s.jepit.toFixed(2)} · T ${Math.round(s.tekukB)}°`);
+    else li.append(el('span', null, 'BENANG: tidak terlihat'));
     const del = el('button', 'btn btn-light del', 'HAPUS'); del.type = 'button';
     del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); renderCalibLevels(); });
     li.append(labels, del);
     list.append(li);
   });
-  const r = recommend();
-  $('calibApply').disabled = !r;
-  $('calibAdvice').textContent = r
-    ? `REKOMENDASI ${LEVELS[calibLevel].name}: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Cocok: ${r.goodOk}/${r.good} foto BENAR lolos, ${r.badOk}/${r.bad} foto SALAH ditolak.`
-      + (r.goodOk < r.good || r.badOk < r.bad ? ' Ada yang belum cocok: tambah foto atau cek labelnya.' : '')
-    : `Fase ${LEVELS[calibLevel].name}: butuh minimal 1 foto BENAR dan 1 foto SALAH.`;
+  const r = recommend(), y = recommendYarn();
+  $('calibApply').disabled = !r && !y;
+  const name = LEVELS[calibLevel].name;
+  const lines = [];
+  lines.push(r
+    ? `HAKPEN: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s} (${r.goodOk}/${r.good} benar lolos, ${r.badOk}/${r.bad} salah ditolak)`
+    : 'HAKPEN: butuh minimal 1 BENAR dan 1 SALAH.');
+  lines.push(y
+    ? `BENANG: JEPIT_BENANG_MAKS = ${y.J.toFixed(2)}, SUDUT_BENANG_MIN = ${y.s} (${y.goodOk}/${y.good} benar lolos, ${y.badOk}/${y.bad} salah ditolak)`
+    : 'BENANG: butuh minimal 1 BENAR dan 1 SALAH (tangan benang harus kelihatan).');
+  $('calibAdvice').textContent = `${name} · ` + lines.join(' · ');
+}
+
+function setParam(src, name, value) {
+  const re = new RegExp(`${name}\\s*=\\s*[-\\d.]+`);
+  return re.test(src) ? src.replace(re, `${name} = ${value}`) : `${src.trimEnd()}\n${name} = ${value}\n`;
 }
 
 function applyCalib() {
-  const r = recommend(); if (!r) return;
+  const r = recommend(), y = recommendYarn();
+  if (!r && !y) return;
   let p = $('rulesEditor').value;
-  p = /JARAK_MAKS\s*=/.test(p) ? p.replace(/JARAK_MAKS\s*=\s*[-\d.]+/, `JARAK_MAKS = ${r.J.toFixed(2)}`) : p + `\nJARAK_MAKS = ${r.J.toFixed(2)}\n`;
-  p = /SUDUT_MIN\s*=/.test(p) ? p.replace(/SUDUT_MIN\s*=\s*[-\d.]+/, `SUDUT_MIN = ${r.s}`) : p + `SUDUT_MIN = ${r.s}\n`;
+  const used = [];
+  if (r) { p = setParam(p, 'JARAK_MAKS', r.J.toFixed(2)); p = setParam(p, 'SUDUT_MIN', r.s); used.push(`JARAK_MAKS = ${r.J.toFixed(2)}`, `SUDUT_MIN = ${r.s}`); }
+  if (y) { p = setParam(p, 'JEPIT_BENANG_MAKS', y.J.toFixed(2)); p = setParam(p, 'SUDUT_BENANG_MIN', y.s); used.push(`JEPIT_BENANG_MAKS = ${y.J.toFixed(2)}`, `SUDUT_BENANG_MIN = ${y.s}`); }
   $('rulesEditor').value = p;
   runRules(p);
-  $('calibStatus').textContent = `Angka dipakai: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Kirim juga ke Claude biar dimasukkan ke rules.py.`;
+  $('calibStatus').textContent = `Angka dipakai: ${used.join(', ')}. Kirim juga ke Claude biar dimasukkan ke rules.py.`;
 }
 
 async function copyCalib() {
-  const r = recommend();
-  const rows = calibSamples.map((s, i) => `#${i + 1}\t${LEVELS[s.level ?? 1].name}\t${s.label === 'good' ? 'BENAR' : s.label === 'bad' ? 'SALAH' : '-'}\t${s.rasio.toFixed(3)}\t${s.tekuk.toFixed(1)}`);
-  const text = ['no\tfase\tlabel\trasio\ttekuk', ...rows, r ? `rekomendasi (${LEVELS[calibLevel].name}): JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : ''].join('\n');
+  const r = recommend(), y = recommendYarn();
+  const lab = (v) => (v === 'good' ? 'BENAR' : v === 'bad' ? 'SALAH' : '-');
+  const rows = calibSamples.map((s, i) => [
+    `#${i + 1}`, LEVELS[s.level ?? 1].name, lab(s.label), s.rasio.toFixed(3), s.tekuk.toFixed(1),
+    lab(s.label2), s.jepit != null ? s.jepit.toFixed(3) : '-', s.tekukB != null ? s.tekukB.toFixed(1) : '-',
+  ].join('\t'));
+  const text = [
+    'no\tfase\thakpen\trasio\ttekuk\tbenang\tjepit\ttekuk_benang', ...rows,
+    `rekomendasi (${LEVELS[calibLevel].name}):`,
+    r ? `JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : 'hakpen: data kurang',
+    y ? `JEPIT_BENANG_MAKS=${y.J.toFixed(2)} SUDUT_BENANG_MIN=${y.s}` : 'benang: data kurang',
+  ].join('\n');
   try { await navigator.clipboard.writeText(text); $('calibStatus').textContent = 'Data tersalin! Tempel ke chat Claude.'; }
   catch { $('calibStatus').textContent = text; }
 }

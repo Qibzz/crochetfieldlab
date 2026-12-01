@@ -17,6 +17,15 @@ JARAK_MAKS = 0.45
 # Tekukan telunjuk minimal, dalam derajat (0 = lurus).
 SUDUT_MIN = 15
 
+# --- Tangan benang (tangan satunya) ---
+# Jarak jempol (4) ke jari tengah (12), dibagi ukuran telapak.
+# Benang dijepit di antara dua jari ini. 9 = aturan dimatikan.
+JEPIT_BENANG_MAKS = 9
+
+# Tekukan telunjuk tangan benang minimal, dalam derajat.
+# Telunjuk dipakai untuk mengaitkan benang. 0 = aturan dimatikan.
+SUDUT_BENANG_MIN = 0
+
 # Contoh angka di atas masih tebakan awal.
 # Nanti disetel ulang pakai rekaman tangan teman yang jago crochet.
 # === END PARAMETER ===
@@ -63,4 +72,14 @@ def check_pose(level, tangan_list):
         return False, "Dekatkan jempol ke telunjuk, jepit hakpennya", [4, 8]
     if tekuk < SUDUT_MIN:
         return False, "Tekuk sedikit telunjukmu", [5, 6, 8]
+
+    # Tangan benang hanya dinilai kalau kelihatan di kamera.
+    if len(tangan_list) >= 2:
+        b = tangan_list[1]
+        jepit = jarak(b[4], b[12]) / ukuran_telapak(b)
+        tekuk_b = tekukan(b[5], b[6], b[8])
+        if jepit > JEPIT_BENANG_MAKS:
+            return False, "Tangan benang: jepit benang dengan jempol dan jari tengah", [4, 8]
+        if tekuk_b < SUDUT_BENANG_MIN:
+            return False, "Tangan benang: tekuk telunjuk untuk mengait benang", [4, 8]
     return True, "Posisi sesuai panduan!", [4, 8]
