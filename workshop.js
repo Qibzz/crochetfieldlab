@@ -396,7 +396,7 @@ function renderCalibLevels() {
     txt.append(el('span', null, lv.name), el('span', null, lv.sub), el('span', 'state', i === calibLevel ? `DIPILIH · ${count} FOTO` : `${count} FOTO`));
     b.append(txt);
     b.setAttribute('aria-pressed', String(i === calibLevel));
-    b.addEventListener('click', () => { calibLevel = i; calibBuffer = []; renderCalibLevels(); renderCalib(); });
+    b.addEventListener('click', () => { calibLevel = i; calibBuffer = []; if ($('substepCustom')) $('substepCustom').value = ''; renderSubsteps(); renderCalibLevels(); renderCalib(); });
     li.append(b); list.append(li);
   });
   $('hudLevel').textContent = `KALIBRASI · ${LEVELS[calibLevel].name}`;
@@ -456,6 +456,25 @@ function levelUp() {
 const CALIB_STORE = WORKSHOP_STORE + '-calib';
 let calibBuffer = [];
 let calibLevel = 1; // phase being sampled in ?kalibrasi
+
+// Sub-steps per phase for calibration recordings. Slip knot follows the coach's breakdown;
+// other phases are placeholders until the coach names them (the text box overrides).
+const SUBSTEPS = {
+  0: ['0 dua tangan terangkat'],
+  1: ['1 pegang hakpen'],
+  2: ['2a renggangkan benang dengan dua tangan', '2b tangan kiri tahan 2 benang, telunjuk kanan tarik', '2c tangan kanan tarik benang pendek di tangan kiri', '2d tarik sampai jadi simpul'],
+  3: ['3a yarn over (kait benang)', '3b tarik lewat loop'],
+  4: ['4 ulangi chain sampai 11'],
+  5: ['5a tusuk ke chain', '5b yarn over dan tarik', '5c yarn over dan tarik lewat 2 loop'],
+};
+function currentSubstep() {
+  const custom = ($('substepCustom')?.value || '').trim();
+  return custom || $('substepSelect')?.value || '';
+}
+function renderSubsteps() {
+  const sel = $('substepSelect'); if (!sel) return;
+  sel.replaceChildren(...(SUBSTEPS[calibLevel] || []).map((s) => { const o = el('option', null, s); o.value = s; return o; }));
+}
 let calibSamples = readJSON(CALIB_STORE, []) || [];
 const saveCalib = () => writeJSON(CALIB_STORE, calibSamples);
 
@@ -481,7 +500,7 @@ function calibShoot() {
     const yarn = calibBuffer.filter((s) => s.jepit != null);
     const avgY = (k) => yarn.reduce((s, x) => s + x[k], 0) / yarn.length;
     calibSamples.push({
-      id: Date.now(), level: calibLevel, rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null,
+      id: Date.now(), level: calibLevel, substep: currentSubstep(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null,
       jepit: yarn.length ? +avgY('jepit').toFixed(3) : null, tekukB: yarn.length ? +avgY('tekukB').toFixed(1) : null, label2: null,
       img: snapshotThumb(),
     });
@@ -533,7 +552,7 @@ function renderCalib() {
   calibSamples.map((s, i) => [s, i]).filter(([s]) => (s.level ?? 1) === calibLevel).reverse().forEach(([s, i]) => {
     const li = el('li', 'calib-item' + (s.label === 'bad' || s.label2 === 'bad' ? ' bad' : s.label === 'good' ? ' good' : ''));
     if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
-    li.append(el('span', null, `#${i + 1} · ${LEVELS[s.level ?? 1].name}`));
+    li.append(el('span', null, `#${i + 1} · ${s.substep || LEVELS[s.level ?? 1].name}`));
     const row = (title, key, value) => {
       li.append(el('span', null, `${title}: ${value}`));
       const labels = el('div', 'labels');
@@ -588,11 +607,11 @@ async function copyCalib() {
   const r = recommend(), y = recommendYarn();
   const lab = (v) => (v === 'good' ? 'BENAR' : v === 'bad' ? 'SALAH' : '-');
   const rows = calibSamples.map((s, i) => [
-    `#${i + 1}`, LEVELS[s.level ?? 1].name, lab(s.label), s.rasio.toFixed(3), s.tekuk.toFixed(1),
+    `#${i + 1}`, LEVELS[s.level ?? 1].name, s.substep || '-', lab(s.label), s.rasio.toFixed(3), s.tekuk.toFixed(1),
     lab(s.label2), s.jepit != null ? s.jepit.toFixed(3) : '-', s.tekukB != null ? s.tekukB.toFixed(1) : '-',
   ].join('\t'));
   const text = [
-    'no\tfase\thakpen\trasio\ttekuk\tbenang\tjepit\ttekuk_benang', ...rows,
+    'no\tfase\tsublangkah\thakpen\trasio\ttekuk\tbenang\tjepit\ttekuk_benang', ...rows,
     `rekomendasi (${LEVELS[calibLevel].name}):`,
     r ? `JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : 'hakpen: data kurang',
     y ? `JEPIT_BENANG_MAKS=${y.J.toFixed(2)} SUDUT_BENANG_MIN=${y.s}` : 'benang: data kurang',
@@ -992,6 +1011,7 @@ function initRest() {
     $('calibApply').addEventListener('click', applyCalib);
     $('calibCopy').addEventListener('click', copyCalib);
     $('recButton').addEventListener('click', startRecording);
+    renderSubsteps();
     $('calibClear').addEventListener('click', () => { if (!confirm('Hapus semua foto kalibrasi?')) return; calibSamples = []; saveCalib(); renderCalib(); });
     renderCalib();
   }
