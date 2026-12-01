@@ -619,14 +619,16 @@ function startRecording() {
   const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) => globalThis.MediaRecorder?.isTypeSupported?.(t)) || '';
   let recorder = null; const chunks = [];
   try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { recorder = null; }
-  recording = { start: performance.now(), frames: [], phase: LEVELS[calibLevel].name, recorder, chunks, type };
+  const step = ($('recStep').value || '').trim().slice(0, 40);
+  recording = { start: performance.now(), frames: [], phase: LEVELS[calibLevel].name, step, recorder, chunks, type };
   if (recorder) { recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data); recorder.start(500); }
   $('recButton').textContent = '■ STOP';
   let left = REC_MS / 1000;
-  $('calibStatus').textContent = `Merekam ${recording.phase}… ${left} dtk (tekan STOP kalau sudah)`;
+  const label = recording.step ? `${recording.phase} · ${recording.step}` : recording.phase;
+  $('calibStatus').textContent = `Merekam ${label}… ${left} dtk (tekan STOP kalau sudah)`;
   recording.timer = setInterval(() => {
     left -= 1;
-    if (left <= 0) stopRecording(); else $('calibStatus').textContent = `Merekam ${recording.phase}… ${left} dtk`;
+    if (left <= 0) stopRecording(); else $('calibStatus').textContent = `Merekam ${label}… ${left} dtk`;
   }, 1000);
 }
 
@@ -635,8 +637,9 @@ function stopRecording() {
   recording = null; clearInterval(r.timer);
   $('recButton').textContent = '● REKAM 15 DTK';
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const base = `crochetpy-${r.phase.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${stamp}`;
-  const meta = { phase: r.phase, level: LEVELS.findIndex((l) => l.name === r.phase), mirror: Boolean(player.mirror), hand: player.hand,
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const base = `crochetpy-${slug(r.phase)}${r.step ? '-' + slug(r.step) : ''}-${stamp}`;
+  const meta = { phase: r.phase, step: r.step, level: LEVELS.findIndex((l) => l.name === r.phase), mirror: Boolean(player.mirror), hand: player.hand,
     note: 'pts = 21 MediaPipe landmarks [x, y, z], x/y 0..1 of the raw (unmirrored) camera frame; hands[0] = dominant hand',
     frames: r.frames };
   saveFile(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `${base}.json`);

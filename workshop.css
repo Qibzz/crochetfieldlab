@@ -200,3 +200,5 @@ textarea.code{min-height:150px}
 .level-pick{width:100%;text-align:left;font-family:var(--font);cursor:pointer;color:inherit}
 .level-pick.clear{background:var(--paper)}
 .level-pick:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+.rec-step{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:9px}
+.rec-step input{flex:1;min-width:200px;min-height:40px;padding:0 10px;font-family:var(--font);font-size:10px;background:var(--paper);border:3px solid var(--ink);color:var(--ink)}

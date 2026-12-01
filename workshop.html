@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="workshop.css?v=18" />
+  <link rel="stylesheet" href="workshop.css?v=19" />
 </head>
 <body>
   <!-- WELCOME -->
@@ -73,6 +73,10 @@
             <button id="calibCopy" type="button" class="btn btn-light">SALIN DATA</button>
             <button id="calibClear" type="button" class="btn btn-light">HAPUS SEMUA</button>
             <button id="recButton" type="button" class="btn btn-accent">● REKAM 15 DTK</button>
+          </div>
+          <div class="rec-step">
+            <label for="recStep">LANGKAH (opsional):</label>
+            <input id="recStep" type="text" maxlength="40" placeholder="mis. 1 renggangkan benang" autocomplete="off" />
           </div>
           <p id="calibStatus" class="hint dark" aria-live="polite">Pose tangan, tekan JEPRET (hitungan 2 detik), lalu beri label BENAR/SALAH di foto bawah kamera.</p>
           <p id="calibAdvice" class="calib-advice">Butuh minimal 1 foto BENAR dan 1 foto SALAH.</p>
@@ -258,6 +262,6 @@
   </div>
 
   <script src="course-video.js"></script>
-  <script src="workshop.js?v=18" type="module"></script>
+  <script src="workshop.js?v=19" type="module"></script>
 </body>
 </html>
