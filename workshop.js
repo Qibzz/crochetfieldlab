@@ -14,7 +14,7 @@ const GRACE_MS = 600;          // short detection drop-outs (a lost frame) don't
 const TRACK_EVERY_MS = 100;    // ~10 checks per second
 const CHAIN_TARGET = 11;
 // Open workshop.html?kalibrasi to show the exact values rules.py checks (for tuning thresholds).
-const CALIBRATE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('kalibrasi');
+const CALIBRATE = /[?&]kalibrasi\b/.test(globalThis.location?.search || '');
 
 // MediaPipe labels handedness as if the image were a mirrored selfie.
 // Our preview is NOT mirrored, so a label of "Left" usually means the person's right hand.
