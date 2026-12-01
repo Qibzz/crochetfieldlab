@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="workshop.css?v=9" />
+  <link rel="stylesheet" href="workshop.css?v=10" />
 </head>
 <body>
   <!-- WELCOME -->
@@ -65,6 +65,17 @@
       </nav>
 
       <section class="stage" aria-label="Kamera latihan">
+        <div id="calibBar" class="card calib-bar" hidden>
+          <div class="calib-head">
+            <h2>KALIBRASI</h2>
+            <button id="calibShoot" type="button" class="btn btn-gold">📸 JEPRET</button>
+            <button id="calibApply" type="button" class="btn btn-accent" disabled>PAKAI ANGKA INI</button>
+            <button id="calibCopy" type="button" class="btn btn-light">SALIN DATA</button>
+            <button id="calibClear" type="button" class="btn btn-light">HAPUS SEMUA</button>
+          </div>
+          <p id="calibStatus" class="hint dark" aria-live="polite">Pose tangan, tekan JEPRET (hitungan 2 detik), lalu beri label BENAR/SALAH di foto bawah kamera.</p>
+          <p id="calibAdvice" class="calib-advice">Butuh minimal 1 foto BENAR dan 1 foto SALAH.</p>
+        </div>
         <div id="cameraBox" class="camera-box">
           <video id="cameraVideo" autoplay muted playsinline></video>
           <canvas id="handOverlay" aria-hidden="true"></canvas>
@@ -90,20 +101,8 @@
         </div>
 
         <div id="calibPanel" class="card calib" hidden>
-          <div class="calib-head">
-            <h2>KALIBRASI rules.py</h2>
-            <button id="calibShoot" type="button" class="btn btn-gold">📸 JEPRET</button>
-          </div>
-          <p id="calibStatus" class="hint dark" aria-live="polite">Pose tangan di depan kamera, lalu tekan JEPRET (ada hitungan 2 detik). Beri label BENAR atau SALAH di bawah fotonya.</p>
+          <h2>FOTO KALIBRASI</h2>
           <ol id="calibList" class="calib-list"></ol>
-          <div class="calib-result">
-            <p id="calibAdvice" class="calib-advice">Butuh minimal 1 foto BENAR dan 1 foto SALAH.</p>
-            <div class="row">
-              <button id="calibApply" type="button" class="btn btn-accent" disabled>PAKAI ANGKA INI</button>
-              <button id="calibCopy" type="button" class="btn btn-light">SALIN DATA</button>
-              <button id="calibClear" type="button" class="btn btn-light">HAPUS SEMUA</button>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -258,6 +257,6 @@
   </div>
 
   <script src="course-video.js"></script>
-  <script src="workshop.js?v=9" type="module"></script>
+  <script src="workshop.js?v=10" type="module"></script>
 </body>
 </html>

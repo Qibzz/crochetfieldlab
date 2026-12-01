@@ -447,7 +447,7 @@ function calibShoot() {
     const avg = (k) => calibBuffer.reduce((s, x) => s + x[k], 0) / calibBuffer.length;
     calibSamples.push({ id: Date.now(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null, img: snapshotThumb() });
     saveCalib(); renderCalib();
-    $('calibStatus').textContent = 'Tersimpan! Beri label BENAR atau SALAH di bawah fotonya.';
+    $('calibStatus').textContent = 'Tersimpan! Beri label BENAR/SALAH di foto paling baru (bawah kamera).';
   }, 1000);
 }
 
@@ -482,7 +482,8 @@ function recommend() {
 
 function renderCalib() {
   const list = $('calibList'); list.replaceChildren();
-  calibSamples.forEach((s, i) => {
+  // Newest first, so the latest snapshot sits right under the camera.
+  calibSamples.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     const li = el('li', 'calib-item' + (s.label ? ' ' + s.label : ''));
     if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
     li.append(el('span', null, `#${i + 1} · RASIO ${s.rasio.toFixed(2)} · TEKUK ${Math.round(s.tekuk)}°`));
@@ -831,6 +832,7 @@ function init() {
   $('cameraButton').addEventListener('click', startCamera);
   if (CALIBRATE) {
     $('calibPanel').hidden = false;
+    $('calibBar').hidden = false;
     $('calibShoot').addEventListener('click', calibShoot);
     $('calibApply').addEventListener('click', applyCalib);
     $('calibCopy').addEventListener('click', copyCalib);

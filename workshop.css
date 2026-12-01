@@ -179,7 +179,11 @@ textarea.code{min-height:150px}
 .tag-hint b{color:var(--accent)}
 
 /* Calibration (workshop.html?kalibrasi) */
-.calib-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.calib-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.calib-head h2{margin-right:auto}
+.calib-bar{gap:8px;padding:12px 14px}
+.calib-bar .btn{min-height:40px;font-size:9px}
+.calib-bar .calib-advice{padding:6px 10px;font-size:9px}
 .calib-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .calib-item{border:3px solid var(--ink);background:var(--paper);display:flex;flex-direction:column;gap:6px;padding:6px;font-size:8px;line-height:1.7}
 .calib-item img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#3B2433}
