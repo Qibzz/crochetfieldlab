@@ -284,7 +284,7 @@ function loop() {
   }
   const hands = orderHands(result);
   // Calibration mode always checks the PEGANG HAKPEN rule and never changes levels.
-  const [ok, msg, pts] = checkPose(CALIBRATE ? 1 : player.level, hands.map((h) => h.pts));
+  const [ok, msg, pts] = checkPose(CALIBRATE ? calibLevel : player.level, hands.map((h) => h.pts));
   draw(hands, pts, ok);
   updateStatus(ok, msg, hands, pts, now);
 }
@@ -372,7 +372,25 @@ function setHold(progress) {
 }
 
 // ---------- levels ----------
+function renderCalibLevels() {
+  const list = $('levelList'); list.replaceChildren();
+  LEVELS.forEach((lv, i) => {
+    const li = el('li');
+    const b = el('button', 'level level-pick ' + (i === calibLevel ? 'now' : 'clear')); b.type = 'button';
+    b.append(el('span', 'num', String(i)));
+    const txt = el('span', 'txt');
+    const count = calibSamples.filter((s) => (s.level ?? 1) === i).length;
+    txt.append(el('span', null, lv.name), el('span', null, lv.sub), el('span', 'state', i === calibLevel ? `DIPILIH · ${count} FOTO` : `${count} FOTO`));
+    b.append(txt);
+    b.setAttribute('aria-pressed', String(i === calibLevel));
+    b.addEventListener('click', () => { calibLevel = i; calibBuffer = []; renderCalibLevels(); renderCalib(); });
+    li.append(b); list.append(li);
+  });
+  $('hudLevel').textContent = `KALIBRASI · ${LEVELS[calibLevel].name}`;
+}
+
 function renderLevels() {
+  if (CALIBRATE) { renderCalibLevels(); return; }
   const list = $('levelList'); list.replaceChildren();
   LEVELS.forEach((lv, i) => {
     const state = i < player.level ? 'clear' : i === player.level ? 'now' : 'lock';
@@ -424,6 +442,7 @@ function levelUp() {
 // ---------- calibration (workshop.html?kalibrasi) ----------
 const CALIB_STORE = WORKSHOP_STORE + '-calib';
 let calibBuffer = [];
+let calibLevel = 1; // phase being sampled in ?kalibrasi
 let calibSamples = readJSON(CALIB_STORE, []) || [];
 const saveCalib = () => writeJSON(CALIB_STORE, calibSamples);
 
@@ -446,8 +465,8 @@ function calibShoot() {
     clearInterval(t); $('calibShoot').disabled = false;
     if (!calibBuffer.length) { $('calibStatus').textContent = 'Tangan tidak terdeteksi. Coba lagi.'; return; }
     const avg = (k) => calibBuffer.reduce((s, x) => s + x[k], 0) / calibBuffer.length;
-    calibSamples.push({ id: Date.now(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null, img: snapshotThumb() });
-    saveCalib(); renderCalib();
+    calibSamples.push({ id: Date.now(), level: calibLevel, rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null, img: snapshotThumb() });
+    saveCalib(); renderCalib(); renderCalibLevels();
     $('calibStatus').textContent = 'Tersimpan! Beri label BENAR/SALAH di foto paling baru (bawah kamera).';
   }, 1000);
 }
@@ -455,8 +474,9 @@ function calibShoot() {
 // Grid search over both thresholds: maximise matching labels, a wrongly rejected
 // correct pose costs double, and ties go to the most lenient pair.
 function recommend() {
-  const good = calibSamples.filter((s) => s.label === 'good');
-  const bad = calibSamples.filter((s) => s.label === 'bad');
+  const mine = calibSamples.filter((s) => (s.level ?? 1) === calibLevel);
+  const good = mine.filter((s) => s.label === 'good');
+  const bad = mine.filter((s) => s.label === 'bad');
   if (!good.length || !bad.length) return null;
   let best = null;
   for (let j = 15; j <= 90; j += 1) {
@@ -484,28 +504,28 @@ function recommend() {
 function renderCalib() {
   const list = $('calibList'); list.replaceChildren();
   // Newest first, so the latest snapshot sits right under the camera.
-  calibSamples.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
+  calibSamples.map((s, i) => [s, i]).filter(([s]) => (s.level ?? 1) === calibLevel).reverse().forEach(([s, i]) => {
     const li = el('li', 'calib-item' + (s.label ? ' ' + s.label : ''));
     if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
-    li.append(el('span', null, `#${i + 1} · RASIO ${s.rasio.toFixed(2)} · TEKUK ${Math.round(s.tekuk)}°`));
+    li.append(el('span', null, `#${i + 1} · ${LEVELS[s.level ?? 1].name} · RASIO ${s.rasio.toFixed(2)} · TEKUK ${Math.round(s.tekuk)}°`));
     const labels = el('div', 'labels');
     for (const [val, text] of [['good', '✓ BENAR'], ['bad', '✗ SALAH']]) {
       const b = el('button', 'btn btn-light ' + val, text); b.type = 'button';
       b.setAttribute('aria-pressed', String(s.label === val));
-      b.addEventListener('click', () => { s.label = s.label === val ? null : val; saveCalib(); renderCalib(); });
+      b.addEventListener('click', () => { s.label = s.label === val ? null : val; saveCalib(); renderCalib(); renderCalibLevels(); });
       labels.append(b);
     }
     const del = el('button', 'btn btn-light del', 'HAPUS'); del.type = 'button';
-    del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); });
+    del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); renderCalibLevels(); });
     li.append(labels, del);
     list.append(li);
   });
   const r = recommend();
   $('calibApply').disabled = !r;
   $('calibAdvice').textContent = r
-    ? `REKOMENDASI: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Cocok: ${r.goodOk}/${r.good} foto BENAR lolos, ${r.badOk}/${r.bad} foto SALAH ditolak.`
+    ? `REKOMENDASI ${LEVELS[calibLevel].name}: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Cocok: ${r.goodOk}/${r.good} foto BENAR lolos, ${r.badOk}/${r.bad} foto SALAH ditolak.`
       + (r.goodOk < r.good || r.badOk < r.bad ? ' Ada yang belum cocok: tambah foto atau cek labelnya.' : '')
-    : 'Butuh minimal 1 foto BENAR dan 1 foto SALAH.';
+    : `Fase ${LEVELS[calibLevel].name}: butuh minimal 1 foto BENAR dan 1 foto SALAH.`;
 }
 
 function applyCalib() {
@@ -520,8 +540,8 @@ function applyCalib() {
 
 async function copyCalib() {
   const r = recommend();
-  const rows = calibSamples.map((s, i) => `#${i + 1}\t${s.label === 'good' ? 'BENAR' : s.label === 'bad' ? 'SALAH' : '-'}\t${s.rasio.toFixed(3)}\t${s.tekuk.toFixed(1)}`);
-  const text = ['no\tlabel\trasio\ttekuk', ...rows, r ? `rekomendasi: JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : ''].join('\n');
+  const rows = calibSamples.map((s, i) => `#${i + 1}\t${LEVELS[s.level ?? 1].name}\t${s.label === 'good' ? 'BENAR' : s.label === 'bad' ? 'SALAH' : '-'}\t${s.rasio.toFixed(3)}\t${s.tekuk.toFixed(1)}`);
+  const text = ['no\tfase\tlabel\trasio\ttekuk', ...rows, r ? `rekomendasi (${LEVELS[calibLevel].name}): JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : ''].join('\n');
   try { await navigator.clipboard.writeText(text); $('calibStatus').textContent = 'Data tersalin! Tempel ke chat Claude.'; }
   catch { $('calibStatus').textContent = text; }
 }

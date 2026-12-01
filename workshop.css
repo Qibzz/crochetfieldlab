@@ -196,5 +196,7 @@ textarea.code{min-height:150px}
 .calib-advice{font-size:10px;line-height:2;padding:10px;background:var(--paper);border:3px dashed var(--mortar)}
 
 /* ?kalibrasi: only the calibration tools stay visible */
-.calib-mode .level-map,.calib-mode .guide,.calib-mode .hold-row,.calib-mode #coachHint,.calib-mode #journalButton,.calib-mode #toast,.calib-mode #chainCard{display:none!important}
-.calib-mode .game-grid{grid-template-columns:minmax(0,1fr) minmax(240px,320px)}
+.calib-mode .guide,.calib-mode .hold-row,.calib-mode #coachHint,.calib-mode #journalButton,.calib-mode #toast,.calib-mode #chainCard{display:none!important}
+.level-pick{width:100%;text-align:left;font-family:var(--font);cursor:pointer;color:inherit}
+.level-pick.clear{background:var(--paper)}
+.level-pick:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
