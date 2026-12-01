@@ -921,10 +921,15 @@ function init() {
     if (!confirm('Hapus progres level workshop? Hitungan chain di journal tetap ada.')) return;
     player.level = 0; savePlayer(); journal('Workshop: progres di-reset'); showJournal();
   });
-  $('flipButton').addEventListener('click', () => {
-    const on = $('cameraBox').classList.toggle('flipped');
+  // Mirror toggle: OFF = the raw camera (like a photo), ON = like a mirror. Remembered per browser.
+  const setMirror = (on) => {
+    $('cameraBox').classList.toggle('flipped', on);
     $('flipButton').setAttribute('aria-pressed', String(on));
-  });
+    $('flipButton').textContent = on ? '⇋ CERMIN: NYALA' : '⇋ CERMIN: MATI';
+    player.mirror = on; savePlayer();
+  };
+  setMirror(Boolean(player.mirror));
+  $('flipButton').addEventListener('click', () => setMirror(!$('cameraBox').classList.contains('flipped')));
   $('runButton').addEventListener('click', () => runRules($('rulesEditor').value));
   $('resetRulesButton').addEventListener('click', () => {
     $('rulesEditor').value = defaultParams;
