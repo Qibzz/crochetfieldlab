@@ -12,10 +12,10 @@ import math
 # === PARAMETER ===
 # Jarak jempol (4) ke telunjuk (8), dibagi ukuran telapak (0 -> 9).
 # Makin kecil angkanya, makin rapat jepitan yang diminta.
-JARAK_MAKS = 0.45
+JARAK_MAKS = 0.35
 
-# Tekukan telunjuk minimal, dalam derajat (0 = lurus).
-SUDUT_MIN = 15
+# Tekukan telunjuk minimal, dalam derajat (0 = aturan dimatikan).
+SUDUT_MIN = 0
 
 # --- Tangan benang (tangan satunya) ---
 # Jarak jempol (4) ke jari tengah (12), dibagi ukuran telapak.
@@ -26,8 +26,9 @@ JEPIT_BENANG_MAKS = 9
 # Telunjuk dipakai untuk mengaitkan benang. 0 = aturan dimatikan.
 SUDUT_BENANG_MIN = 0
 
-# Contoh angka di atas masih tebakan awal.
-# Nanti disetel ulang pakai rekaman tangan teman yang jago crochet.
+# Angka di atas hasil kalibrasi 1 Des 2026 (45 foto tangan coach):
+# pegang hakpen benar rasio 0.06-0.20, salah 0.49-0.61, jadi batasnya 0.35.
+# Sudut telunjuk dan tangan benang belum bisa membedakan benar/salah, jadi dimatikan.
 # === END PARAMETER ===
 
 
@@ -63,6 +64,14 @@ def check_pose(level, tangan_list):
 
     if not tangan_list:
         return False, "Tangan belum terlihat di kamera", []
+
+    # Level 2 ke atas (slip knot, chain, single crochet): jari terus bergerak
+    # saat merajut, jadi jarak jempol-telunjuk berubah-ubah walau caranya benar.
+    # Kamera cukup memastikan kedua tangan terlihat; benar-tidaknya simpul dicek coach.
+    if level >= 2:
+        if len(tangan_list) < 2:
+            return False, "Pastikan kedua tangan terlihat di kamera", [0]
+        return True, "Posisi sesuai panduan! Tunjukkan hasilnya ke coach", [4, 8]
 
     t = tangan_list[0]
     rasio = jarak(t[4], t[8]) / ukuran_telapak(t)

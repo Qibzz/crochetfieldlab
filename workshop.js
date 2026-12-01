@@ -131,9 +131,10 @@ function jsCheck(level, hands) {
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   if (level === 0) return hands.length >= 2 ? [true, 'Dua tangan terdeteksi!', [0]] : [false, `Angkat kedua tangan ke kamera (${hands.length}/2)`, [0]];
   if (!hands.length) return [false, 'Tangan belum terlihat di kamera', []];
+  if (level >= 2) return hands.length < 2 ? [false, 'Pastikan kedua tangan terlihat di kamera', [0]] : [true, 'Posisi sesuai panduan! Tunjukkan hasilnya ke coach', [4, 8]];
   const t = hands[0];
   const ratio = d(t[4], t[8]) / (d(t[0], t[9]) || 1e-6);
-  return ratio > 0.45 ? [false, 'Dekatkan jempol ke telunjuk, jepit hakpennya', [4, 8]] : [true, 'Posisi sesuai panduan!', [4, 8]];
+  return ratio > 0.35 ? [false, 'Dekatkan jempol ke telunjuk, jepit hakpennya', [4, 8]] : [true, 'Posisi sesuai panduan!', [4, 8]];
 }
 
 function checkPose(level, hands) {
