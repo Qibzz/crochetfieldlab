@@ -177,3 +177,16 @@ textarea.code{min-height:150px}
 .filters .choice{font-size:9px;min-height:40px}
 .tag-hint{font-size:11px;line-height:2;padding:12px;background:var(--white);border:4px solid var(--ink);box-shadow:4px 4px 0 var(--ink)}
 .tag-hint b{color:var(--accent)}
+
+/* Calibration (workshop.html?kalibrasi) */
+.calib-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.calib-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.calib-item{border:3px solid var(--ink);background:var(--paper);display:flex;flex-direction:column;gap:6px;padding:6px;font-size:8px;line-height:1.7}
+.calib-item img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#3B2433}
+.calib-item .labels{display:flex;gap:6px}
+.calib-item .labels .btn{flex:1;min-height:36px;font-size:8px;padding:0 4px;box-shadow:2px 2px 0 var(--ink)}
+.calib-item .labels .btn[aria-pressed=true].good{background:#7FE08F}
+.calib-item .labels .btn[aria-pressed=true].bad{background:#FF8FA8}
+.calib-item.good{border-color:var(--ok)} .calib-item.bad{border-color:var(--bad)}
+.calib-item .del{align-self:flex-end;min-height:28px;font-size:8px;padding:0 6px;box-shadow:none;border-width:2px}
+.calib-advice{font-size:10px;line-height:2;padding:10px;background:var(--paper);border:3px dashed var(--mortar)}

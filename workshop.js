@@ -313,7 +313,21 @@ function draw(hands, highlight, ok) {
   });
 }
 
+// Same numbers rules.py compares against JARAK_MAKS and SUDUT_MIN.
+function measure(t) {
+  const d2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const rasio = d2(t[4], t[8]) / (d2(t[0], t[9]) || 1e-6);
+  const v1 = [t[5][0] - t[6][0], t[5][1] - t[6][1]], v2 = [t[8][0] - t[6][0], t[8][1] - t[6][1]];
+  const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1e-6);
+  const tekuk = 180 - Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+  return { rasio, tekuk };
+}
+
 function updateStatus(ok, msg, hands, pts, now) {
+  if (CALIBRATE) {
+    if (hands.length) { calibBuffer.push({ ...measure(hands[0].pts), t: now }); }
+    calibBuffer = calibBuffer.filter((s) => now - s.t < 600);
+  }
   const rule = $('activeRule');
   rule.replaceChildren(el('span', ok ? 'tag-ok' : 'tag-bad', ok ? '[OK] ' : '[!!] '), document.createTextNode(msg));
   const status = $('statusText');
@@ -329,12 +343,7 @@ function updateStatus(ok, msg, hands, pts, now) {
     const t = hands[0].pts; const a = t[pts[0]], b = t[pts[1]];
     metric.hidden = false;
     if (CALIBRATE) {
-      // Same numbers rules.py compares against JARAK_MAKS and SUDUT_MIN.
-      const d2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-      const rasio = d2(t[4], t[8]) / (d2(t[0], t[9]) || 1e-6);
-      const v1 = [t[5][0] - t[6][0], t[5][1] - t[6][1]], v2 = [t[8][0] - t[6][0], t[8][1] - t[6][1]];
-      const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1e-6);
-      const tekuk = 180 - Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+      const { rasio, tekuk } = measure(t);
       metric.textContent = `RASIO ${rasio.toFixed(2)} · TEKUK ${tekuk.toFixed(0)}°`;
     } else {
       metric.textContent = `TITIK ${pts[0]} ↔ ${pts[1]} = ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)}`;
@@ -409,6 +418,110 @@ function levelUp() {
   $('levelUpNext').textContent = player.level < LEVELS.length ? LEVELS[player.level].name : 'LAYAR SPESIAL!';
   $('levelUp').hidden = false;
   $('levelUpButton').focus();
+}
+
+// ---------- calibration (workshop.html?kalibrasi) ----------
+const CALIB_STORE = WORKSHOP_STORE + '-calib';
+let calibBuffer = [];
+let calibSamples = readJSON(CALIB_STORE, []) || [];
+const saveCalib = () => writeJSON(CALIB_STORE, calibSamples);
+
+function snapshotThumb() {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+  const ctx = c.getContext('2d');
+  const box = $('cameraBox');
+  if (box.classList.contains('flipped')) { ctx.translate(320, 0); ctx.scale(-1, 1); }
+  try { ctx.drawImage($('cameraVideo'), 0, 0, 320, 180); ctx.drawImage($('handOverlay'), 0, 0, 320, 180); } catch { /* no frame yet */ }
+  try { return c.toDataURL('image/jpeg', 0.7); } catch { return ''; }
+}
+
+function calibShoot() {
+  if (!stream) { $('calibStatus').textContent = 'Nyalakan kamera dulu.'; return; }
+  let n = 2; $('calibShoot').disabled = true;
+  $('calibStatus').textContent = `Tahan pose… ${n}`;
+  const t = setInterval(() => {
+    n -= 1;
+    if (n > 0) { $('calibStatus').textContent = `Tahan pose… ${n}`; return; }
+    clearInterval(t); $('calibShoot').disabled = false;
+    if (!calibBuffer.length) { $('calibStatus').textContent = 'Tangan tidak terdeteksi. Coba lagi.'; return; }
+    const avg = (k) => calibBuffer.reduce((s, x) => s + x[k], 0) / calibBuffer.length;
+    calibSamples.push({ id: Date.now(), rasio: +avg('rasio').toFixed(3), tekuk: +avg('tekuk').toFixed(1), label: null, img: snapshotThumb() });
+    saveCalib(); renderCalib();
+    $('calibStatus').textContent = 'Tersimpan! Beri label BENAR atau SALAH di bawah fotonya.';
+  }, 1000);
+}
+
+// Grid search over both thresholds: maximise matching labels, a wrongly rejected
+// correct pose costs double, and ties go to the most lenient pair.
+function recommend() {
+  const good = calibSamples.filter((s) => s.label === 'good');
+  const bad = calibSamples.filter((s) => s.label === 'bad');
+  if (!good.length || !bad.length) return null;
+  let best = null;
+  for (let j = 15; j <= 90; j += 1) {
+    for (let s = 0; s <= 60; s += 1) {
+      const J = j / 100;
+      const pass = (x) => x.rasio <= J && x.tekuk >= s;
+      const goodOk = good.filter(pass).length, badOk = bad.filter((x) => !pass(x)).length;
+      const score = goodOk * 2 + badOk;
+      const cand = { J, s, score, goodOk, badOk };
+      if (!best || score > best.score || (score === best.score && (J > best.J || (J === best.J && s < best.s)))) best = cand;
+    }
+  }
+  // Leniency tie-break pushes J to the edge of the bad cluster; centre it in the gap instead.
+  const maxGoodR = Math.max(...good.filter((x) => x.rasio <= best.J && x.tekuk >= best.s).map((x) => x.rasio), 0);
+  const badAbove = bad.map((x) => x.rasio).filter((r) => r > maxGoodR);
+  if (badAbove.length) best.J = Math.min(best.J, (maxGoodR + Math.min(...badAbove)) / 2);
+  best.J = Math.round(best.J * 100) / 100;
+  const passGood = good.filter((x) => x.rasio <= best.J && x.tekuk >= best.s);
+  const minGoodT = passGood.length ? Math.min(...passGood.map((x) => x.tekuk)) : best.s;
+  const badBelow = bad.filter((x) => x.rasio <= best.J && x.tekuk < minGoodT).map((x) => x.tekuk);
+  if (badBelow.length) best.s = Math.max(best.s, Math.floor((Math.max(...badBelow) + minGoodT) / 2));
+  return { ...best, good: good.length, bad: bad.length };
+}
+
+function renderCalib() {
+  const list = $('calibList'); list.replaceChildren();
+  calibSamples.forEach((s, i) => {
+    const li = el('li', 'calib-item' + (s.label ? ' ' + s.label : ''));
+    if (s.img) { const img = el('img'); img.src = s.img; img.alt = `Sampel ${i + 1}`; li.append(img); }
+    li.append(el('span', null, `#${i + 1} · RASIO ${s.rasio.toFixed(2)} · TEKUK ${Math.round(s.tekuk)}°`));
+    const labels = el('div', 'labels');
+    for (const [val, text] of [['good', '✓ BENAR'], ['bad', '✗ SALAH']]) {
+      const b = el('button', 'btn btn-light ' + val, text); b.type = 'button';
+      b.setAttribute('aria-pressed', String(s.label === val));
+      b.addEventListener('click', () => { s.label = s.label === val ? null : val; saveCalib(); renderCalib(); });
+      labels.append(b);
+    }
+    const del = el('button', 'btn btn-light del', 'HAPUS'); del.type = 'button';
+    del.addEventListener('click', () => { calibSamples.splice(i, 1); saveCalib(); renderCalib(); });
+    li.append(labels, del);
+    list.append(li);
+  });
+  const r = recommend();
+  $('calibApply').disabled = !r;
+  $('calibAdvice').textContent = r
+    ? `REKOMENDASI: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Cocok: ${r.goodOk}/${r.good} foto BENAR lolos, ${r.badOk}/${r.bad} foto SALAH ditolak.`
+      + (r.goodOk < r.good || r.badOk < r.bad ? ' Ada yang belum cocok: tambah foto atau cek labelnya.' : '')
+    : 'Butuh minimal 1 foto BENAR dan 1 foto SALAH.';
+}
+
+function applyCalib() {
+  const r = recommend(); if (!r) return;
+  let p = $('rulesEditor').value;
+  p = /JARAK_MAKS\s*=/.test(p) ? p.replace(/JARAK_MAKS\s*=\s*[-\d.]+/, `JARAK_MAKS = ${r.J.toFixed(2)}`) : p + `\nJARAK_MAKS = ${r.J.toFixed(2)}\n`;
+  p = /SUDUT_MIN\s*=/.test(p) ? p.replace(/SUDUT_MIN\s*=\s*[-\d.]+/, `SUDUT_MIN = ${r.s}`) : p + `SUDUT_MIN = ${r.s}\n`;
+  $('rulesEditor').value = p;
+  runRules(p);
+  $('calibStatus').textContent = `Angka dipakai: JARAK_MAKS = ${r.J.toFixed(2)}, SUDUT_MIN = ${r.s}. Kirim juga ke Claude biar dimasukkan ke rules.py.`;
+}
+
+async function copyCalib() {
+  const r = recommend();
+  const rows = calibSamples.map((s, i) => `#${i + 1}\t${s.label === 'good' ? 'BENAR' : s.label === 'bad' ? 'SALAH' : '-'}\t${s.rasio.toFixed(3)}\t${s.tekuk.toFixed(1)}`);
+  const text = ['no\tlabel\trasio\ttekuk', ...rows, r ? `rekomendasi: JARAK_MAKS=${r.J.toFixed(2)} SUDUT_MIN=${r.s}` : ''].join('\n');
+  try { await navigator.clipboard.writeText(text); $('calibStatus').textContent = 'Data tersalin! Tempel ke chat Claude.'; }
+  catch { $('calibStatus').textContent = text; }
 }
 
 // ---------- finish + photo booth ----------
@@ -716,6 +829,14 @@ function init() {
     showGame();
   });
   $('cameraButton').addEventListener('click', startCamera);
+  if (CALIBRATE) {
+    $('calibPanel').hidden = false;
+    $('calibShoot').addEventListener('click', calibShoot);
+    $('calibApply').addEventListener('click', applyCalib);
+    $('calibCopy').addEventListener('click', copyCalib);
+    $('calibClear').addEventListener('click', () => { if (!confirm('Hapus semua foto kalibrasi?')) return; calibSamples = []; saveCalib(); renderCalib(); });
+    renderCalib();
+  }
   $('journalButton').addEventListener('click', showJournal);
   $('journalBack').addEventListener('click', hideJournal);
   $('journalReset').addEventListener('click', () => {
