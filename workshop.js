@@ -623,8 +623,19 @@ function renderChains() {
   $('hudChains').textContent = `${Math.min(n, 99)} / ${CHAIN_TARGET}`;
 }
 
+// After every level up TOLERANSI goes back to the default, so each level starts
+// from the coach's setting and participants can tinker again.
+function resetTolerance() {
+  if (!defaultParams || $('rulesEditor').value.trim() === defaultParams.trim()) return;
+  $('rulesEditor').value = defaultParams;
+  try { localStorage.removeItem(WORKSHOP_STORE + '-params-v2'); } catch { /* ignore */ }
+  runRules(defaultParams, true);
+  $('rulesMessage').textContent = 'Level baru! TOLERANSI kembali ke 1.0. Silakan oprek lagi.';
+}
+
 function levelUp() {
   window.CourseVideo.pause();
+  resetTolerance();
   const cleared = LEVELS[player.level];
   journal('Workshop: level CLEAR', `${player.name || 'Player'} · ${cleared.name}${lastHelper ? ' · dicek ' + lastHelper : ''}`);
   lastHelper = '';
