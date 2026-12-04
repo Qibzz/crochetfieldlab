@@ -392,6 +392,10 @@ function setHold(progress) {
 // sub-step when it is within that step's limit x TOLERANSI AND closer to it than to
 // any other sub-step of the same level. Sub-steps must be done in order.
 const STEP_HOLD_MS = 800;
+// Sub-step matching was not reliable enough in testing, so by default the sub-steps
+// are only a guide and a helper passes the level. Open workshop.html?langkah to try it.
+const STEP_MATCHING = /[?&]langkah\b/.test(globalThis.location?.search || '');
+const helperCanPass = (lv) => lv >= 1 && lv < LEVELS.length;
 let tolerance = 1;
 let stepData = null;
 let stepIndex = 0;
@@ -456,17 +460,22 @@ function renderSteps() {
   const active = activeSteps(player.level);
   for (const s of all) {
     const i = active.indexOf(s);
-    const state = s.skip ? 'skip' : i < stepIndex ? 'done' : i === stepIndex ? 'now' : '';
+    let state = '', mark = '○';
+    if (STEP_MATCHING) {
+      state = s.skip ? 'skip' : i < stepIndex ? 'done' : i === stepIndex ? 'now' : '';
+      mark = { done: '✓', now: '▶', skip: '–' }[state] || '○';
+    } else {
+      mark = s.code || '•';   // guide only: show the sub-step code, no progress marks
+    }
     const li = el('li', state);
-    li.append(el('span', 'mark', { done: '✓', now: '▶', skip: '–' }[state] || '○'), el('span', null, s.skip ? `${s.name} (contoh belum cukup, dicek coach)` : s.name));
+    li.append(el('span', 'mark', mark), el('span', null, STEP_MATCHING && s.skip ? `${s.name} (contoh belum cukup, dicek coach)` : s.name.replace(/^\S+\s+/, '')));
     if (state === 'now') li.setAttribute('aria-current', 'step');
     list.append(li);
   }
 }
 
-// Returns true when the level has sub-steps and this function took over the hold logic.
 function updateSteps(ok, msg, hands, now) {
-  if (CALIBRATE || holdDone) return false;
+  if (!STEP_MATCHING || CALIBRATE || holdDone) return false;
   const steps = activeSteps(player.level);
   if (!steps.length) return false;
   const status = $('statusText');
@@ -511,7 +520,7 @@ async function pinHelper(pin) {
 }
 
 function openCoachModal() {
-  if (!LEVELS[player.level]?.coach && !holdDone) return;
+  if (!helperCanPass(player.level) && !holdDone) return;
   $('coachPin').value = ''; $('coachError').textContent = '';
   $('coachModal').hidden = false;
   $('coachPin').focus();
@@ -565,11 +574,15 @@ function renderLevels() {
   $('levelHelp').textContent = player.level >= LEVELS.length ? 'Semua level CLEAR! Kamu keren 🎉' : lv.help;
   showGuide(Math.min(player.level, LEVELS.length - 1));
   $('chainCard').hidden = !lv.chains;
-  $('coachButton').disabled = !lv.coach;
-  const hasSteps = activeSteps(player.level).length > 0;
-  $('coachHint').textContent = lv.coach
-    ? (hasSteps ? 'Ikuti langkah di atas satu per satu. Helper bisa cek kapan saja lewat COACH OK.' : 'Tahan posisi 3 detik dulu, lalu panggil helper.')
-    : 'Level ini naik otomatis setelah tahan 3 detik.';
+  $('coachButton').disabled = !helperCanPass(player.level);
+  const hasSteps = levelSteps(player.level).length > 0;
+  $('coachHint').textContent = player.level === 0
+    ? 'Level ini naik otomatis setelah kedua tangan terlihat 3 detik.'
+    : player.level === 1
+      ? 'Naik otomatis kalau posisi pegang hakpen pas 3 detik, atau minta helper meloloskan lewat COACH OK.'
+      : (hasSteps && STEP_MATCHING
+        ? 'Ikuti langkah di atas satu per satu. Helper bisa cek kapan saja lewat COACH OK.'
+        : 'Ikuti panduan langkah di atas bareng helper. Kalau sudah, helper tekan COACH OK dan isi sandinya.');
   stepIndex = 0; stepHoldStart = 0; stepLastOk = 0;
   renderSteps();
   holdStart = 0; lastOkAt = 0; holdDone = player.level >= LEVELS.length; setHold(0);
