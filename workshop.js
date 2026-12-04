@@ -452,7 +452,13 @@ function matchStep(level, idx, v) {
   return { ok: targetD <= target.limit * tolerance && nearest === target, target, distance: targetD, limit: target.limit * tolerance };
 }
 
+function updateCoachLabel() {
+  const steps = STEP_MATCHING && !CALIBRATE ? activeSteps(player.level) : [];
+  $('coachButton').textContent = steps.length && !holdDone && stepIndex < steps.length ? 'LEWATI LANGKAH ⏭' : 'COACH OK ✓';
+}
+
 function renderSteps() {
+  updateCoachLabel();
   const list = $('stepList');
   const all = levelSteps(player.level);
   list.hidden = CALIBRATE || !all.length;
@@ -532,6 +538,19 @@ async function submitCoachPin(e) {
   try { helper = await pinHelper($('coachPin').value); } catch { helper = null; }
   if (!helper) { $('coachError').textContent = 'Sandi salah. Minta helper yang memasukkan ya!'; $('coachPin').select(); return; }
   $('coachModal').hidden = true;
+  // In ?langkah mode a helper skips only the current sub-step; the level passes
+  // once every sub-step is done (or skipped).
+  const steps = STEP_MATCHING && !CALIBRATE ? activeSteps(player.level) : [];
+  if (steps.length && !holdDone && stepIndex < steps.length) {
+    journal('Workshop: langkah dilewati helper', `${player.name || 'Player'} · ${steps[stepIndex].name} · ${helper}`);
+    stepIndex += 1; stepHoldStart = 0; stepLastOk = 0;
+    if (stepIndex >= steps.length) {
+      holdDone = true; setHold(1);
+      $('statusText').textContent = 'SEMUA LANGKAH SELESAI! HELPER BISA TEKAN COACH OK.'; $('statusText').className = 'status ok';
+    } else setHold(stepIndex / steps.length);
+    renderSteps();
+    return;
+  }
   lastHelper = helper;
   levelUp();
 }
