@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="workshop.css?v=28" />
+  <link rel="stylesheet" href="workshop.css?v=29" />
 </head>
 <body>
   <!-- WELCOME -->
@@ -111,7 +111,7 @@
           <p id="statusText" class="status" aria-live="polite">Nyalakan kamera untuk mulai.</p>
           <ol id="stepList" class="step-list" aria-label="Sub-langkah level ini" hidden></ol>
           <div class="hold-row">
-            <span>TAHAN 3 DETIK</span>
+            <span id="holdLabel">TAHAN 3 DETIK</span>
             <div id="holdBar" class="hold-bar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-label="Progress tahan posisi"></div>
             <button id="coachButton" type="button" class="btn btn-accent coach" disabled>COACH OK ✓</button>
           </div>
@@ -291,6 +291,6 @@
   </div>
 
   <script src="course-video.js"></script>
-  <script src="workshop.js?v=28" type="module"></script>
+  <script src="workshop.js?v=29" type="module"></script>
 </body>
 </html>

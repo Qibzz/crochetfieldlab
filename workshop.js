@@ -455,6 +455,9 @@ function matchStep(level, idx, v) {
 function updateCoachLabel() {
   const steps = STEP_MATCHING && !CALIBRATE ? activeSteps(player.level) : [];
   $('coachButton').textContent = steps.length && !holdDone && stepIndex < steps.length ? 'LEWATI LANGKAH ⏭' : 'COACH OK ✓';
+  // In ?langkah the bar counts finished sub-steps, not seconds.
+  $('holdLabel').textContent = steps.length ? 'PROGRES LANGKAH' : 'TAHAN 3 DETIK';
+  if (steps.length && player.level >= 2) $('coachHint').textContent = 'Ikuti langkah di atas satu per satu. Helper bisa melewati langkah yang macet lewat LEWATI LANGKAH.';
 }
 
 function renderSteps() {
