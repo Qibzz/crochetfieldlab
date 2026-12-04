@@ -21,7 +21,7 @@ const document = {
   addEventListener(type,fn){events['document:'+type]=fn;}
 };
 const store = new Map();
-const sandbox = vm.createContext({document, window:{CourseVideo:{init(){calls.push('init');},openLesson(i){calls.push(i);},pause(){calls.push('pause');}},scrollTo(){}},location:{href:'http://localhost/workshop.html?langkah',search:'?langkah'},URL,
+const sandbox = vm.createContext({document, window:{CourseVideo:{init(){calls.push('init');},openLesson(i){calls.push(i);},pause(){calls.push('pause');}},scrollTo(){}},location:{href:'http://localhost/workshop.html',search:''},URL,
   localStorage:{getItem(k){return store.get(k)??null;},setItem(k,v){store.set(k,v);},removeItem(k){store.delete(k);}},
   fetch:()=>new Promise(()=>{}), navigator:{}, requestAnimationFrame(){},cancelAnimationFrame(){}, performance:{now:()=>0},console,confirm:()=>true});
 vm.runInContext(fs.readFileSync('workshop.js','utf8'),sandbox,{filename:'workshop.js'});
@@ -37,17 +37,21 @@ for (const level of [2, 3, 5]) {
   vm.runInContext(`player.level = ${level}; holdDone = false; stepIndex = 0; stepHoldStart = 0; stepLastOk = 0;`, sandbox);
   const steps = vm.runInContext(`activeSteps(${level}).map((s) => s.code)`, sandbox);
   let t = 0;
-  for (const c of steps) {
-    for (const r of recs.filter((x) => code(x) === c)) {
-      for (const f of r.frames) {
-        t += 100;
-        sandbox.__hands = f.hands.map((h) => ({ side: h.side, pts: h.pts }));
-        vm.runInContext(`updateSteps(__hands.length >= 2, 'Pastikan kedua tangan terlihat di kamera', __hands, ${t})`, sandbox);
+  const startLevel = level;
+  for (const [k, c] of steps.entries()) {
+    // play the step's recordings (looped up to 3x) until the matcher moves on
+    for (let loop = 0; loop < 3 && vm.runInContext('stepIndex', sandbox) === k && vm.runInContext('player.level', sandbox) === startLevel; loop += 1) {
+      for (const r of recs.filter((x) => code(x) === c)) {
+        for (const f of r.frames) {
+          if (vm.runInContext('stepIndex', sandbox) !== k || vm.runInContext('player.level', sandbox) !== startLevel) break;
+          t += 100;
+          sandbox.__hands = f.hands.map((h) => ({ side: h.side, pts: h.pts }));
+          vm.runInContext(`updateSteps(__hands.length >= 2, 'Pastikan kedua tangan terlihat di kamera', __hands, ${t})`, sandbox);
+        }
       }
     }
   }
-  const done = vm.runInContext('holdDone', sandbox), idx = vm.runInContext('stepIndex', sandbox);
-  assert.equal(done, true, `level ${level}: all ${steps.length} sub-steps completed from the recordings (reached ${idx})`);
+  assert.equal(vm.runInContext('player.level', sandbox), startLevel + 1, `level ${level}: all ${steps.length} sub-steps held 3 s each, then the level is cleared`);
 }
 // Doing the steps out of order must not complete a level: play slip knot backwards.
 vm.runInContext('player.level = 2; holdDone = false; stepIndex = 0; stepHoldStart = 0; stepLastOk = 0;', sandbox);
@@ -56,6 +60,11 @@ for (const c of ['2f', '2e', '2d']) for (const r of recs.filter((x) => code(x) =
   t2 += 100; sandbox.__hands = f.hands; vm.runInContext(`updateSteps(__hands.length >= 2, '', __hands, ${t2})`, sandbox);
 }
 assert.equal(vm.runInContext('stepIndex', sandbox), 0, 'later sub-steps do not count while 2a is expected');
+// No hands: the hold must not grow.
+vm.runInContext('player.level = 2; holdDone = false; stepIndex = 0; stepHoldStart = 0; stepLastOk = 0;', sandbox);
+for (let k = 1; k <= 40; k += 1) vm.runInContext(`updateSteps(false, 'Tangan belum terlihat di kamera', [], ${100000 + k * 100})`, sandbox);
+assert.equal(vm.runInContext('stepHoldStart', sandbox), 0, 'no hands: hold timer stays at zero');
+assert.equal(vm.runInContext('stepIndex', sandbox), 0, 'no hands: no sub-step passes');
 // A helper PIN in ?langkah mode skips one sub-step instead of the whole level.
 vm.runInContext('player.level = 2; renderLevels(); holdDone = false; stepIndex = 2;', sandbox);
 sandbox.crypto = globalThis.crypto; sandbox.TextEncoder = TextEncoder;

@@ -391,10 +391,11 @@ function setHold(progress) {
 // steps.json is built by scripts/build_steps.py. A live pose counts as the current
 // sub-step when it is within that step's limit x TOLERANSI AND closer to it than to
 // any other sub-step of the same level. Sub-steps must be done in order.
-const STEP_HOLD_MS = 800;
-// Sub-step matching was not reliable enough in testing, so by default the sub-steps
-// are only a guide and a helper passes the level. Open workshop.html?langkah to try it.
-const STEP_MATCHING = /[?&]langkah\b/.test(globalThis.location?.search || '');
+const STEP_HOLD_MS = 3000;          // each sub-step: correct pose held 3 s in a row
+const STEP_GRACE_MS = 300;          // a single dropped frame does not reset it
+// Sub-steps are checked by the camera; a helper can skip one that gets stuck.
+// workshop.html?panduan shows them as a guide only (helper passes the level).
+const STEP_MATCHING = !/[?&]panduan\b/.test(globalThis.location?.search || '');
 const helperCanPass = (lv) => lv >= 1 && lv < LEVELS.length;
 let tolerance = 1;
 let stepData = null;
@@ -455,9 +456,7 @@ function matchStep(level, idx, v) {
 function updateCoachLabel() {
   const steps = STEP_MATCHING && !CALIBRATE ? activeSteps(player.level) : [];
   $('coachButton').textContent = steps.length && !holdDone && stepIndex < steps.length ? 'LEWATI LANGKAH ⏭' : 'COACH OK ✓';
-  // In ?langkah the bar counts finished sub-steps, not seconds.
-  $('holdLabel').textContent = steps.length ? 'PROGRES LANGKAH' : 'TAHAN 3 DETIK';
-  if (steps.length && player.level >= 2) $('coachHint').textContent = 'Ikuti langkah di atas satu per satu. Helper bisa melewati langkah yang macet lewat LEWATI LANGKAH.';
+  if (steps.length && player.level >= 2) $('coachHint').textContent = 'Tahan tiap langkah 3 detik sampai kotak penuh. Kalau macet, helper bisa tekan LEWATI LANGKAH.';
 }
 
 function renderSteps() {
@@ -489,25 +488,28 @@ function updateSteps(ok, msg, hands, now) {
   if (!steps.length) return false;
   const status = $('statusText');
   const m = ok ? matchStep(player.level, stepIndex, poseVector(hands)) : { ok: false, target: steps[stepIndex] };
+  // Real-time hold: counts only while the pose matches; hands gone = back to zero at once.
   if (m.ok) { stepHoldStart = stepHoldStart || now; stepLastOk = now; }
-  else if (now - stepLastOk > GRACE_MS) stepHoldStart = 0;
+  else if (!ok || now - stepLastOk > STEP_GRACE_MS) stepHoldStart = 0;
   const part = stepHoldStart ? Math.min(1, (now - stepHoldStart) / STEP_HOLD_MS) : 0;
-  setHold((stepIndex + part) / steps.length);
-  if (!ok) { status.textContent = msg.toUpperCase(); status.className = 'status bad'; }
+  setHold(part);
+  const label = `LANGKAH ${stepIndex + 1}/${steps.length}`;
+  if (!ok) { status.textContent = `${label} · ${msg}`.toUpperCase(); status.className = 'status bad'; }
   else {
-    status.textContent = (m.ok ? `✓ ${m.target.name}` : `LAKUKAN: ${m.target.name}`).toUpperCase();
+    status.textContent = `${label} · ${m.ok ? 'TAHAN… ' : 'LAKUKAN: '}${m.target.name}`.toUpperCase();
     status.className = 'status ' + (m.ok ? 'ok' : 'bad');
   }
-  if (part >= 1) {
-    stepIndex += 1; stepHoldStart = 0;
-    renderSteps();
-    if (stepIndex >= steps.length) {
-      holdDone = true; setHold(1);
-      status.textContent = 'SEMUA LANGKAH SELESAI! PANGGIL HELPER.'; status.className = 'status ok';
-      $('coachHint').textContent = 'Mantap! Panggil helper untuk cek, lalu helper tekan COACH OK dan isi sandinya.';
-    }
-  }
+  if (part >= 1) advanceStep(now);
   return true;
+}
+
+// Next sub-step; after the last one the level is cleared automatically.
+function advanceStep() {
+  const steps = activeSteps(player.level);
+  stepIndex += 1; stepHoldStart = 0; stepLastOk = 0;
+  setHold(0);
+  if (stepIndex >= steps.length) { holdDone = true; renderSteps(); levelUp(); return; }
+  renderSteps();
 }
 
 // ---------- helper PIN for COACH OK ----------
@@ -546,12 +548,8 @@ async function submitCoachPin(e) {
   const steps = STEP_MATCHING && !CALIBRATE ? activeSteps(player.level) : [];
   if (steps.length && !holdDone && stepIndex < steps.length) {
     journal('Workshop: langkah dilewati helper', `${player.name || 'Player'} · ${steps[stepIndex].name} · ${helper}`);
-    stepIndex += 1; stepHoldStart = 0; stepLastOk = 0;
-    if (stepIndex >= steps.length) {
-      holdDone = true; setHold(1);
-      $('statusText').textContent = 'SEMUA LANGKAH SELESAI! HELPER BISA TEKAN COACH OK.'; $('statusText').className = 'status ok';
-    } else setHold(stepIndex / steps.length);
-    renderSteps();
+    if (stepIndex + 1 >= steps.length) lastHelper = helper;
+    advanceStep();
     return;
   }
   lastHelper = helper;
